@@ -9,10 +9,9 @@ import (
 	"strings"
 
 	"github.com/jmoiron/sqlx"
+
 	"project/internal/domain/entity"
 )
-
-type MenuRepository struct{ db *sqlx.DB }
 
 func NewMenuRepository(db *sqlx.DB) *MenuRepository { return &MenuRepository{db: db} }
 
@@ -21,7 +20,7 @@ const dishJSON = `jsonb_build_object(
 'id', d.id, 'category_id', d.category_id, 'name', d.name, 'description', d.description,
 'portion_weight', d.portion_weight, 'price', d.price, 'final_price', COALESCE(discounts.final_price, d.price),
 'is_signature', d.signature_since IS NOT NULL,
-'photos', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', ph.id, 'object_key', ph.object_key, 'position', ph.position, 'is_primary', ph.is_primary) ORDER BY ph.position, ph.id) FROM dish_photos ph WHERE ph.dish_id=d.id), '[]'::jsonb),
+'photos', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', ph.id, 'object_key', ph.object_key, 'url', '/api/v1/photos/dishes/' || ph.id, 'position', ph.position, 'is_primary', ph.is_primary) ORDER BY ph.position, ph.id) FROM dish_photos ph WHERE ph.dish_id=d.id), '[]'::jsonb),
 'ingredients', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name, 'weight', di.weight) ORDER BY i.name, i.id) FROM dish_ingredients di JOIN ingredients i ON i.id=di.ingredient_id WHERE di.dish_id=d.id), '[]'::jsonb),
 'allergens', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name) ORDER BY a.name, a.id) FROM allergens a WHERE EXISTS (SELECT 1 FROM dish_ingredients di JOIN ingredient_allergens ia ON ia.ingredient_id=di.ingredient_id WHERE di.dish_id=d.id AND ia.allergen_id=a.id)), '[]'::jsonb),
 'nutrition', (SELECT jsonb_build_object('is_manual', n.is_manual, 'calories', n.calories, 'protein', n.protein, 'fat', n.fat, 'carbohydrates', n.carbohydrates) FROM dish_nutrition_view n WHERE n.dish_id=d.id),
@@ -46,6 +45,7 @@ func decodeDish(raw []byte) (entity.Dish, error) {
 	err := json.Unmarshal(raw, &d)
 	return d, err
 }
+
 func (r *MenuRepository) Categories(ctx context.Context) ([]entity.Category, error) {
 	var result []entity.Category
 	err := r.db.SelectContext(ctx, &result, `SELECT id,name,position FROM categories ORDER BY position,id`)
@@ -57,6 +57,7 @@ func (r *MenuRepository) Categories(ctx context.Context) ([]entity.Category, err
 	}
 	return result, nil
 }
+
 func (r *MenuRepository) Category(ctx context.Context, id int64) (entity.Category, error) {
 	var c entity.Category
 	err := r.db.GetContext(ctx, &c, `SELECT id,name,position FROM categories WHERE id=$1`, id)
@@ -65,6 +66,7 @@ func (r *MenuRepository) Category(ctx context.Context, id int64) (entity.Categor
 	}
 	return c, nil
 }
+
 func (r *MenuRepository) list(ctx context.Context, where, order string, args ...any) ([]entity.Dish, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT (`+dishJSON+`) - 'ingredients' - 'allergens' - 'nutrition' FROM dishes d `+discountJoin+` WHERE `+visible+` AND `+where+` ORDER BY `+order, args...)
 	if err != nil {
@@ -88,6 +90,7 @@ func (r *MenuRepository) list(ctx context.Context, where, order string, args ...
 	}
 	return result, nil
 }
+
 func (r *MenuRepository) Dishes(ctx context.Context, f entity.DishFilter) ([]entity.Dish, error) {
 	order := map[string]string{"name": "d.name ASC,d.id ASC", "-name": "d.name DESC,d.id ASC", "price": "discounts.final_price ASC,d.id ASC", "-price": "discounts.final_price DESC,d.id ASC", "newest": "d.created_at DESC,d.id ASC"}[f.Sort]
 	if order == "" {
@@ -95,6 +98,7 @@ func (r *MenuRepository) Dishes(ctx context.Context, f entity.DishFilter) ([]ent
 	}
 	return r.list(ctx, `($1::bigint=0 OR d.category_id=$1) AND ($2='' OR d.name ILIKE '%' || $2 || '%')`, order+` LIMIT $3 OFFSET $4`, f.CategoryID, strings.TrimSpace(f.Search), f.Limit, (f.Page-1)*f.Limit)
 }
+
 func (r *MenuRepository) Dish(ctx context.Context, id int64) (entity.Dish, error) {
 	var raw []byte
 	err := r.db.QueryRowContext(ctx, `SELECT `+dishJSON+` FROM dishes d `+discountJoin+` WHERE d.id=$1 AND `+visible, id).Scan(&raw)
@@ -107,6 +111,7 @@ func (r *MenuRepository) Dish(ctx context.Context, id int64) (entity.Dish, error
 	}
 	return d, nil
 }
+
 func (r *MenuRepository) RecordView(ctx context.Context, id int64) error {
 	_, err := r.db.ExecContext(ctx, `INSERT INTO dish_views(dish_id) SELECT id FROM dishes d WHERE id=$1 AND `+visible, id)
 	if err != nil {
@@ -114,12 +119,13 @@ func (r *MenuRepository) RecordView(ctx context.Context, id int64) error {
 	}
 	return nil
 }
+
 func (r *MenuRepository) Restaurant(ctx context.Context) (json.RawMessage, error) {
 	var raw []byte
 	err := r.db.QueryRowContext(ctx, `SELECT jsonb_build_object('id',r.id,'name',r.name,'description',r.description,'address',r.address,
  'contacts',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',c.id,'type',c.type,'value',c.value) ORDER BY c.id) FROM restaurant_contacts c WHERE c.restaurant_id=r.id),'[]'::jsonb),
  'working_time',COALESCE((SELECT jsonb_agg(jsonb_build_object('day_of_week',w.day_of_week,'open_time',w.open_time,'close_time',w.close_time) ORDER BY w.day_of_week) FROM restaurant_working_time w WHERE w.restaurant_id=r.id),'[]'::jsonb),
- 'photos',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'object_key',p.object_key,'caption',p.caption,'position',p.position) ORDER BY p.position,p.id) FROM restaurant_photos p WHERE p.restaurant_id=r.id),'[]'::jsonb)) FROM restaurant r ORDER BY r.id LIMIT 1`).Scan(&raw)
+ 'photos',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'object_key',p.object_key,'url','/api/v1/photos/restaurant/' || p.id,'caption',p.caption,'position',p.position) ORDER BY p.position,p.id) FROM restaurant_photos p WHERE p.restaurant_id=r.id),'[]'::jsonb)) FROM restaurant r ORDER BY r.id LIMIT 1`).Scan(&raw)
 	if err != nil {
 		return nil, fmt.Errorf("postgres.Restaurant.select: %w", err)
 	}
@@ -191,9 +197,11 @@ func (r *MenuRepository) DishOfDay(ctx context.Context) (*entity.Dish, error) {
 	}
 	return &d, nil
 }
+
 func (r *MenuRepository) Featured(ctx context.Context, exclude int64) ([]entity.Dish, error) {
 	return r.list(ctx, `d.signature_since IS NOT NULL AND d.id<>$1`, `d.signature_since ASC,d.id ASC`, exclude)
 }
+
 func (r *MenuRepository) New(ctx context.Context, exclude int64) ([]entity.Dish, error) {
 	return r.list(ctx, `d.signature_since IS NULL AND d.created_at > now()-interval '3 months' AND d.id<>$1`, `d.created_at DESC,d.id ASC`, exclude)
 }
