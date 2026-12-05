@@ -3,12 +3,20 @@ package handler
 import (
 	"log/slog"
 	"net/http"
+	"time"
+
+	"project/internal/services/media"
 
 	"github.com/gin-gonic/gin"
 )
 
-func New(menu MenuService, showcase ShowcaseService, logger *slog.Logger) *Handler {
-	return &Handler{menu: menu, showcase: showcase, logger: logger}
+func New(menu MenuService, showcase ShowcaseService, admin AdminService, logger *slog.Logger, sessionTTL time.Duration, cookieSecure bool) *Handler {
+	return &Handler{menu: menu, showcase: showcase, admin: admin, logger: logger, sessionTTL: sessionTTL, cookieSecure: cookieSecure}
+}
+
+func (h *Handler) SetManagement(dishes DishManagementService, photos *media.Service) {
+	h.dishService = dishes
+	h.media = photos
 }
 
 func (h *Handler) InitRouters() *gin.Engine {
@@ -22,6 +30,31 @@ func (h *Handler) InitRouters() *gin.Engine {
 	api.GET("/dishes/:id", h.dish)
 	api.GET("/info", h.info)
 	api.GET("/home", h.home)
+	if h.media != nil {
+		api.GET("/photos/:kind/:id", h.publicPhoto)
+	}
+	admin := api.Group("/admin")
+	admin.POST("/login", h.login)
+	protected := admin.Group("")
+	protected.Use(h.requireAdmin())
+	protected.GET("/me", h.me)
+	protected.POST("/logout", h.logout)
+	if categories, ok := h.admin.(CategoryAdminService); ok {
+		h.RegisterCategoryAdmin(router, categories, h.requireAdmin())
+	}
+	if h.dishService != nil && h.media != nil {
+		protected.GET("/dishes", h.adminDishes)
+		protected.GET("/dishes/:id", h.adminDish)
+		protected.POST("/dishes", h.createDish)
+		protected.PATCH("/dishes/:id", h.updateDish)
+		protected.DELETE("/dishes/:id", h.deleteDish)
+		protected.PUT("/dishes/:id/stop", h.stopDish)
+		protected.PUT("/dishes/:id/archive", h.archiveDish)
+		protected.POST("/dishes/:id/photos", h.uploadDishPhoto)
+		protected.POST("/info/:id/photos", h.uploadRestaurantPhoto)
+		protected.GET("/photos/:kind/:id", h.adminPhoto)
+		protected.DELETE("/photos/:kind/:id", h.deletePhoto)
+	}
 	router.NoRoute(func(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "not_found", "message": "Endpoint not found"}})
 	})

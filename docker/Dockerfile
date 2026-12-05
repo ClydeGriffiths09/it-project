@@ -7,6 +7,7 @@ RUN go mod download
 
 COPY . .
 RUN CGO_ENABLED=0 go build -o /app/server ./cmd
+RUN CGO_ENABLED=0 go build -o /app/create-admin ./cmd/create-admin
 
 FROM alpine:3.21
 
@@ -14,6 +15,7 @@ RUN apk add --no-cache ca-certificates && adduser -D -H app
 WORKDIR /app
 
 COPY --from=build /app/server ./server
+COPY --from=build /app/create-admin ./create-admin
 COPY config/config.yml ./config/config.yml
 
 USER app

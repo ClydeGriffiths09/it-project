@@ -17,6 +17,8 @@ import (
 	"project/internal/repository/minio"
 	"project/internal/repository/postgres"
 	"project/internal/repository/redis"
+	"project/internal/services/admin"
+	"project/internal/services/media"
 	"project/internal/services/menu"
 	"project/internal/services/showcase"
 )
@@ -60,7 +62,7 @@ func run(logger *slog.Logger) error {
 	}()
 	logger.Info("connected to redis")
 
-	_, err = minio.New(&cfg.Minio)
+	minioClient, err := minio.New(&cfg.Minio)
 	if err != nil {
 		return fmt.Errorf("main.run.connectMinio: %w", err)
 	}
@@ -69,10 +71,16 @@ func run(logger *slog.Logger) error {
 	menuRepo := postgres.NewMenuRepository(db)
 	menuService := menu.New(menuRepo, logger)
 	showcaseService := showcase.New(menuRepo)
+	adminService := admin.New(postgres.NewAdminRepository(db), redis.NewSessionRepository(redisClient), postgres.NewCategoryRepository(db), cfg.Admin.SessionTTL)
+	dishRepo := postgres.NewDishRepository(db)
+	adminService.SetDishRepository(dishRepo)
+	mediaService := media.New(dishRepo, minio.NewPhotoStorage(minioClient, cfg.Minio.BucketName), logger)
+	apiHandler := handler.New(menuService, showcaseService, adminService, logger, cfg.Admin.SessionTTL, cfg.Admin.CookieSecure)
+	apiHandler.SetManagement(adminService, mediaService)
 
 	server := &http.Server{
 		Addr:              net.JoinHostPort("", cfg.App.Port),
-		Handler:           handler.New(menuService, showcaseService, logger).InitRouters(),
+		Handler:           apiHandler.InitRouters(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	listener, err := net.Listen("tcp", server.Addr)

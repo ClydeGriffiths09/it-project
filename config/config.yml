@@ -2,7 +2,8 @@ app:
   port: "8080"
 
 admin:
-  session_ttl: 24h
+  session_ttl: 1h
+  cookie_secure: false
 
 postgres:
   host: localhost

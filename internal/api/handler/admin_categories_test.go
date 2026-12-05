@@ -53,11 +53,11 @@ func TestCategoryAdminIntegration(t *testing.T) {
 	}()
 
 	repo := postgres.NewCategoryRepository(db)
-	service := admin.New(repo)
+	service := admin.New(nil, nil, repo, time.Hour)
 
 	gin.SetMode(gin.TestMode)
 
-	h := New(nil, nil, slog.Default())
+	h := New(nil, nil, nil, slog.Default(), time.Hour, false)
 	router := gin.New()
 
 	// Test-only middleware.

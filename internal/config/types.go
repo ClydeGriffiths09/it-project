@@ -15,7 +15,8 @@ type AppConfig struct {
 }
 
 type AdminConfig struct {
-	SessionTTL time.Duration `yaml:"session_ttl"`
+	SessionTTL   time.Duration `yaml:"session_ttl"`
+	CookieSecure bool          `yaml:"cookie_secure"`
 }
 
 type PostgresConfig struct {
