@@ -84,7 +84,9 @@ func (r *AllergenRepository) CreateAllergen(
 		RETURNING id, name
 	`
 	var item entity.Allergen
-	err := sqlx.GetContext(ctx, r.db, &item, query, in.Name)
+	err := catalogWrite(ctx, r.db, func(tx sqlx.ExtContext) error {
+		return sqlx.GetContext(ctx, tx, &item, query, in.Name)
+	})
 	return item, allergenError(err)
 }
 
@@ -100,7 +102,9 @@ func (r *AllergenRepository) UpdateAllergen(
 		RETURNING id, name
 	`
 	var item entity.Allergen
-	err := sqlx.GetContext(ctx, r.db, &item, query, id, in.Name)
+	err := catalogWrite(ctx, r.db, func(tx sqlx.ExtContext) error {
+		return sqlx.GetContext(ctx, tx, &item, query, id, in.Name)
+	})
 	return item, allergenError(err)
 }
 
@@ -109,16 +113,18 @@ func (r *AllergenRepository) DeleteAllergen(ctx context.Context, id int64) error
 		DELETE FROM allergens
 		WHERE id = $1
 	`
-	result, err := r.db.ExecContext(ctx, query, id)
-	if err != nil {
-		return allergenError(err)
-	}
-	n, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return errs.ErrNotFound
-	}
-	return nil
+	return allergenError(catalogWrite(ctx, r.db, func(tx sqlx.ExtContext) error {
+		result, err := tx.ExecContext(ctx, query, id)
+		if err != nil {
+			return allergenError(err)
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errs.ErrNotFound
+		}
+		return nil
+	}))
 }

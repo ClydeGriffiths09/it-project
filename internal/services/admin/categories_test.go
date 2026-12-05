@@ -1,8 +1,9 @@
 package admin
 
 import (
-	"project/internal/domain/entity"
 	"testing"
+
+	"project/internal/domain/entity"
 )
 
 func TestValidateCategory(t *testing.T) {
@@ -22,5 +23,24 @@ func TestValidateCategory(t *testing.T) {
 				t.Fatal("unexpected validation result")
 			}
 		})
+	}
+}
+
+func TestCategoryBoundaries(t *testing.T) {
+	name := "  Category  "
+	max := int(2147483647)
+	in := entity.CategoryInput{Name: &name, Position: &max}
+	if err := validateCategory(&in, true); err != nil || *in.Name != "Category" {
+		t.Fatalf("trim/max: %+v %v", in, err)
+	}
+	if int64(max) < int64(^uint(0)>>1) {
+		tooLarge := max + 1
+		if validateCategory(&entity.CategoryInput{Position: &tooLarge}, false) == nil {
+			t.Fatal("accepted out-of-range position")
+		}
+	}
+	nul := "bad\x00name"
+	if validateCategory(&entity.CategoryInput{Name: &nul}, true) == nil {
+		t.Fatal("accepted NUL")
 	}
 }

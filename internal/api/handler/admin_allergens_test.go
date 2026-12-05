@@ -46,7 +46,7 @@ func TestAllergenAdminIntegration(t *testing.T) {
 	repo := postgres.NewAllergenRepository(tx)
 	service := admin.NewAllergenService(repo)
 	router := gin.New()
-	h := New(nil, nil, slog.Default())
+	h := New(nil, nil, nil, slog.Default(), time.Hour, false)
 
 	h.RegisterAllergenAdmin(router, service, func(c *gin.Context) {
 		if c.GetHeader("X-Test-Access") != "allowed" {
