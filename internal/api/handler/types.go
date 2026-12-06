@@ -9,14 +9,16 @@ import (
 )
 
 type Handler struct {
-	dishService  DishManagementService
-	media        *media.Service
-	menu         MenuService
-	showcase     ShowcaseService
-	admin        AdminService
-	logger       *slog.Logger
-	sessionTTL   time.Duration
-	cookieSecure bool
+	dishService       DishManagementService
+	allergenService   AllergenAdminService
+	ingredientService IngredientAdminService
+	media             *media.Service
+	menu              MenuService
+	showcase          ShowcaseService
+	admin             AdminService
+	logger            *slog.Logger
+	sessionTTL        time.Duration
+	cookieSecure      bool
 }
 
 type loginRequest struct {
@@ -32,7 +34,7 @@ type dishRequest struct {
 	Price         *float64                 `json:"price"`
 	IsSignature   *bool                    `json:"is_signature"`
 	Ingredients   *[]dishIngredientRequest `json:"ingredients"`
-	Nutrition     *entity.Nutrition        `json:"nutrition"`
+	Nutrition     *nutritionRequest        `json:"nutrition"`
 }
 
 type dishIngredientRequest struct {
