@@ -22,31 +22,3 @@ func (r *PostgresRepository) CreateDishView(ctx context.Context, id int64) error
 	}
 	return nil
 }
-
-func (r *PostgresRepository) GetRestaurant(ctx context.Context) (entity.Restaurant, error) {
-	var row restaurantRow
-	if err := r.db.GetContext(ctx, &row, `SELECT id, name, description, address FROM restaurant ORDER BY id LIMIT 1`); err != nil {
-		return entity.Restaurant{}, fmt.Errorf("postgres.GetRestaurant.select: %w", notFound(err))
-	}
-	var contacts []contactRow
-	if err := r.db.SelectContext(ctx, &contacts, `SELECT id, type, value FROM restaurant_contacts WHERE restaurant_id = $1 ORDER BY id`, row.ID); err != nil {
-		return entity.Restaurant{}, fmt.Errorf("postgres.GetRestaurant.contacts: %w", err)
-	}
-	var workingTime []workingHoursRow
-	if err := r.db.SelectContext(ctx, &workingTime, `
-  SELECT day_of_week, open_time::text AS open_time, close_time::text AS close_time
-  FROM restaurant_working_time WHERE restaurant_id = $1 ORDER BY day_of_week`, row.ID); err != nil {
-		return entity.Restaurant{}, fmt.Errorf("postgres.GetRestaurant.workingTime: %w", err)
-	}
-	var photos []photoRow
-	if err := r.db.SelectContext(ctx, &photos, `
-  SELECT id, object_key, caption, position FROM restaurant_photos WHERE restaurant_id = $1 ORDER BY position, id`, row.ID); err != nil {
-		return entity.Restaurant{}, fmt.Errorf("postgres.GetRestaurant.photos: %w", err)
-	}
-	return entity.Restaurant{
-		ID: row.ID, Name: row.Name, Description: row.Description, Address: row.Address,
-		Contacts:    convertSlice(contacts, contactRow.toEntity),
-		WorkingTime: convertSlice(workingTime, workingHoursRow.toEntity),
-		Photos:      convertSlice(photos, photoRow.toEntity),
-	}, nil
-}

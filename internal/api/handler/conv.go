@@ -155,6 +155,17 @@ func toPromotionResponse(value entity.Promotion) promotionResponse {
 	return promotionResponse{ID: value.ID, Name: value.Name, DiscountPercent: value.DiscountPercent}
 }
 
+func (r restaurantRequest) toEntity() entity.RestaurantInput {
+	in := entity.RestaurantInput{Name: r.Name, Description: r.Description, Address: r.Address}
+	if r.Contacts != nil {
+		in.Contacts = convertSlice(r.Contacts, func(c contactRequest) entity.ContactInput { return entity.ContactInput(c) })
+	}
+	if r.WorkingTime != nil {
+		in.WorkingTime = convertSlice(r.WorkingTime, func(w workingHoursRequest) entity.WorkingHours { return entity.WorkingHours(w) })
+	}
+	return in
+}
+
 func toRestaurantResponse(value entity.Restaurant) restaurantResponse {
 	return restaurantResponse{
 		ID:          value.ID,

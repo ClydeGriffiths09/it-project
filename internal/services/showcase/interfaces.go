@@ -8,6 +8,7 @@ import (
 )
 
 type Repository interface {
+	SaveRestaurant(context.Context, entity.RestaurantInput) (int64, bool, error)
 	GetRestaurant(context.Context) (entity.Restaurant, error)
 	ListDishes(context.Context, int64, string) ([]entity.Dish, error)
 	LoadDishPromotions(context.Context, []entity.Dish) error
