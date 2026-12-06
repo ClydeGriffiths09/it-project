@@ -1,0 +1,217 @@
+package handler
+
+import (
+	"fmt"
+	"project/internal/domain/entity"
+)
+
+func managedDish(d entity.Dish) managedDishResponse {
+	return managedDishResponse{dishResponse: toDishResponse(d), StoppedUntil: d.StoppedUntil, SignatureSince: d.SignatureSince}
+}
+
+func toManagedDishPageResponse(page entity.Page) managedDishPageResponse {
+	return managedDishPageResponse{Items: convertSlice(page.Items, managedDish), Page: page.Page, Limit: page.Limit}
+}
+
+func (r dishRequest) dish() entity.Dish {
+	dish := entity.Dish{
+		CategoryID:    r.CategoryID,
+		Name:          r.Name,
+		Description:   r.Description,
+		PortionWeight: r.PortionWeight,
+		Price:         r.Price,
+		IsSignature:   r.IsSignature,
+		Nutrition:     r.Nutrition.nutrition(),
+	}
+	if r.Ingredients != nil {
+		ingredients := make([]entity.DishIngredient, 0, len(*r.Ingredients))
+		for _, ingredient := range *r.Ingredients {
+			ingredients = append(ingredients, entity.DishIngredient{ID: ingredient.IngredientID, Weight: ingredient.Weight})
+		}
+		dish.Ingredients = &ingredients
+	}
+	return dish
+}
+
+func (r *nutritionRequest) nutrition() *entity.Nutrition {
+	if r == nil || r.IsManual == nil {
+		return nil
+	}
+	return &entity.Nutrition{
+		IsManual: *r.IsManual, Calories: r.Calories, Protein: r.Protein,
+		Fat: r.Fat, Carbohydrates: r.Carbohydrates,
+	}
+}
+
+func toCategoryResponse(value entity.Category) categoryResponse {
+	return categoryResponse(value)
+}
+
+func toDishResponse(value entity.Dish) dishResponse {
+	return dishResponse{
+		ID:              value.ID,
+		CategoryID:      value.CategoryID,
+		Name:            value.Name,
+		Description:     value.Description,
+		PortionWeight:   value.PortionWeight,
+		Price:           value.Price,
+		FinalPrice:      value.FinalPrice,
+		IsSignature:     value.IsSignature,
+		Photos:          convertSlice(value.Photos, toDishPhotoResponse),
+		Ingredients:     convertSlicePtr(value.Ingredients, toDishIngredientResponse),
+		Allergens:       convertSlicePtr(value.Allergens, toAllergenResponse),
+		Nutrition:       convertPtr(value.Nutrition, toNutritionResponse),
+		ManualNutrition: convertPtr(value.ManualNutrition, toNutritionResponse),
+		Promotions:      convertSlice(value.Promotions, toPromotionResponse),
+		IsArchived:      value.IsArchived,
+		StoppedUntil:    value.StoppedUntil,
+		CreatedAt:       value.CreatedAt,
+		SignatureSince:  value.SignatureSince,
+	}
+}
+
+func toDishIngredientResponse(value entity.DishIngredient) dishIngredientResponse {
+	return dishIngredientResponse{ID: value.ID, Name: value.Name, Weight: value.Weight}
+}
+
+func toNutritionResponse(value entity.Nutrition) nutritionResponse {
+	return nutritionResponse(value)
+}
+
+func toDishPageResponse(value entity.Page) dishPageResponse {
+	return dishPageResponse{
+		Items: convertSlice(value.Items, toDishResponse),
+		Page:  value.Page,
+		Limit: value.Limit,
+	}
+}
+
+func toHomeResponse(value entity.Home) homeResponse {
+	return homeResponse{
+		Restaurant:      toRestaurantResponse(value.Restaurant),
+		DishOfDay:       convertPtr(value.DishOfDay, toDishResponse),
+		SignatureDishes: convertSlice(value.SignatureDishes, toDishResponse),
+		NewDishes:       convertSlice(value.NewDishes, toDishResponse),
+	}
+}
+
+func toAdminResponse(value entity.Admin) adminResponse {
+	return adminResponse{
+		ID:    value.ID,
+		Login: value.Login,
+	}
+}
+
+func toPhotoResponse(kind string, photo entity.Photo) photoResponse {
+	return photoResponse{ID: photo.ID, ObjectKey: photo.ObjectKey, Position: photo.Position,
+		IsPrimary: photo.IsPrimary, Caption: photo.Caption, URL: photoURL(kind, photo.ID)}
+}
+
+func photoURL(kind string, id int64) string {
+	return fmt.Sprintf("/api/v1/photos/%s/%d", kind, id)
+}
+
+func toCategoryPageResponse(value entity.CategoryPage) categoryPageResponse {
+	return categoryPageResponse{
+		Items: convertSlice(value.Items, toCategoryResponse),
+		Page:  value.Page,
+		Limit: value.Limit,
+	}
+}
+
+func toAllergenResponse(value entity.Allergen) allergenResponse {
+	return allergenResponse(value)
+}
+
+func toAllergenPageResponse(value entity.AllergenPage) allergenPageResponse {
+	return allergenPageResponse{
+		Items: convertSlice(value.Items, toAllergenResponse),
+		Page:  value.Page,
+		Limit: value.Limit,
+	}
+}
+
+func toIngredientResponse(value entity.Ingredient) ingredientResponse {
+	return ingredientResponse{
+		ID:            value.ID,
+		Name:          value.Name,
+		Calories:      value.Calories,
+		Protein:       value.Protein,
+		Fat:           value.Fat,
+		Carbohydrates: value.Carbohydrates,
+		Allergens:     convertSlice(value.Allergens, toAllergenResponse),
+	}
+}
+
+func toIngredientPageResponse(value entity.IngredientPage) ingredientPageResponse {
+	return ingredientPageResponse{
+		Items: convertSlice(value.Items, toIngredientResponse),
+		Page:  value.Page,
+		Limit: value.Limit,
+	}
+}
+
+func toPromotionResponse(value entity.Promotion) promotionResponse {
+	return promotionResponse{ID: value.ID, Name: value.Name, DiscountPercent: value.DiscountPercent}
+}
+
+func toRestaurantResponse(value entity.Restaurant) restaurantResponse {
+	return restaurantResponse{
+		ID:          value.ID,
+		Name:        value.Name,
+		Description: value.Description,
+		Address:     value.Address,
+		Contacts:    convertSlice(value.Contacts, toContactResponse),
+		WorkingTime: convertSlice(value.WorkingTime, toWorkingHoursResponse),
+		Photos:      convertSlice(value.Photos, toRestaurantPhotoResponse),
+	}
+}
+
+func toContactResponse(value entity.Contact) contactResponse {
+	return contactResponse(value)
+}
+
+func toWorkingHoursResponse(value entity.WorkingHours) workingHoursResponse {
+	return workingHoursResponse(value)
+}
+
+func (r categoryRequest) toEntity() entity.CategoryInput { return entity.CategoryInput(r) }
+
+func (r allergenRequest) toEntity() entity.AllergenInput { return entity.AllergenInput(r) }
+
+func (r ingredientRequest) toEntity() entity.IngredientInput { return entity.IngredientInput(r) }
+
+func convertSlice[T, R any](values []T, convert func(T) R) []R {
+	if values == nil {
+		return nil
+	}
+	result := make([]R, len(values))
+	for i, value := range values {
+		result[i] = convert(value)
+	}
+	return result
+}
+
+func convertPtr[T, R any](value *T, convert func(T) R) *R {
+	if value == nil {
+		return nil
+	}
+	result := convert(*value)
+	return &result
+}
+
+func convertSlicePtr[T, R any](values *[]T, convert func(T) R) *[]R {
+	if values == nil {
+		return nil
+	}
+	result := convertSlice(*values, convert)
+	return &result
+}
+
+func toDishPhotoResponse(p entity.Photo) dishPhotoResponse {
+	return dishPhotoResponse{ID: p.ID, ObjectKey: p.ObjectKey, Position: p.Position, URL: photoURL("dishes", p.ID), IsPrimary: p.IsPrimary}
+}
+
+func toRestaurantPhotoResponse(p entity.Photo) restaurantPhotoResponse {
+	return restaurantPhotoResponse{ID: p.ID, ObjectKey: p.ObjectKey, Position: p.Position, URL: photoURL("restaurant", p.ID), Caption: p.Caption}
+}

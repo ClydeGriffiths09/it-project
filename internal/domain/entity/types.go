@@ -1,14 +1,11 @@
 package entity
 
-import (
-	"encoding/json"
-	"time"
-)
+import "time"
 
 type Category struct {
-	ID       int64  `db:"id" json:"id"`
-	Name     string `db:"name" json:"name"`
-	Position int    `db:"position" json:"position"`
+	ID       int64
+	Name     string
+	Position int
 }
 
 type DishFilter struct {
@@ -19,65 +16,179 @@ type DishFilter struct {
 }
 
 type Dish struct {
-	ID              int64             `json:"id"`
-	CategoryID      *int64            `json:"category_id"`
-	Name            *string           `json:"name"`
-	Description     *string           `json:"description"`
-	PortionWeight   *float64          `json:"portion_weight"`
-	Price           *float64          `json:"price"`
-	FinalPrice      float64           `json:"final_price"`
-	IsSignature     *bool             `json:"is_signature"`
-	Photos          json.RawMessage   `json:"photos"`
-	Ingredients     *[]DishIngredient `json:"ingredients,omitempty"`
-	Allergens       json.RawMessage   `json:"allergens,omitempty"`
-	Nutrition       *Nutrition        `json:"nutrition,omitempty"`
-	ManualNutrition *Nutrition        `json:"manual_nutrition,omitempty"`
-	Promotions      json.RawMessage   `json:"promotions"`
-	IsArchived      *bool             `json:"is_archived,omitempty"`
-	StoppedUntil    *time.Time        `json:"stopped_until,omitempty"`
-	CreatedAt       *time.Time        `json:"created_at,omitempty"`
-	SignatureSince  *time.Time        `json:"signature_since,omitempty"`
+	ID              int64
+	CategoryID      *int64
+	Name            *string
+	Description     *string
+	PortionWeight   *float64
+	Price           *float64
+	FinalPrice      float64
+	IsSignature     *bool
+	Photos          []Photo
+	Ingredients     *[]DishIngredient
+	Allergens       *[]Allergen
+	Nutrition       *Nutrition
+	ManualNutrition *Nutrition
+	Promotions      []Promotion
+	IsArchived      *bool
+	StoppedUntil    *time.Time
+	CreatedAt       *time.Time
+	SignatureSince  *time.Time
 }
 
 type DishIngredient struct {
-	ID     int64   `json:"id"`
-	Name   string  `json:"name"`
-	Weight float64 `json:"weight"`
+	Calories, Protein, Fat, Carbohydrates float64
+	ID                                    int64
+	Name                                  string
+	Weight                                float64
 }
 
 type Nutrition struct {
-	IsManual      bool     `json:"is_manual"`
-	Calories      *float64 `json:"calories"`
-	Protein       *float64 `json:"protein"`
-	Fat           *float64 `json:"fat"`
-	Carbohydrates *float64 `json:"carbohydrates"`
+	IsManual      bool
+	Calories      *float64
+	Protein       *float64
+	Fat           *float64
+	Carbohydrates *float64
 }
 
 type Page struct {
-	Items []Dish `json:"items"`
-	Page  int    `json:"page"`
-	Limit int    `json:"limit"`
+	Items []Dish
+	Page  int
+	Limit int
 }
 
 type Home struct {
-	Restaurant      json.RawMessage `json:"restaurant"`
-	DishOfDay       *Dish           `json:"dish_of_day"`
-	SignatureDishes []Dish          `json:"signature_dishes"`
-	NewDishes       []Dish          `json:"new_dishes"`
+	Restaurant      Restaurant
+	DishOfDay       *Dish
+	SignatureDishes []Dish
+	NewDishes       []Dish
 }
 
 type Admin struct {
-	ID           int64  `db:"id" json:"id"`
-	Login        string `db:"login" json:"login"`
-	PasswordHash string `db:"password_hash" json:"-"`
-	IsActive     bool   `db:"is_active" json:"-"`
+	ID           int64
+	Login        string
+	PasswordHash string
+	IsActive     bool
 }
 
 type Photo struct {
-	ID        int64  `json:"id"`
-	ObjectKey string `json:"object_key"`
-	Position  int    `json:"position"`
-	IsPrimary bool   `json:"is_primary,omitempty"`
-	Caption   string `json:"caption,omitempty"`
-	URL       string `json:"url"`
+	ID        int64
+	ObjectKey string
+	Position  int
+	IsPrimary bool
+	Caption   string
+}
+
+const MaxPhotoSize = 10 << 20
+
+type CategoryFilter struct {
+	Search, Sort string
+	Page, Limit  int
+}
+type CategoryInput struct {
+	Name     *string
+	Position *int
+}
+type CategoryPage struct {
+	Items []Category
+	Page  int
+	Limit int
+}
+
+type Allergen struct {
+	ID   int64
+	Name string
+}
+
+type AllergenInput struct {
+	Name string
+}
+
+type AllergenFilter struct {
+	Search string
+	Sort   string
+	Page   int
+	Limit  int
+}
+
+type AllergenPage struct {
+	Items []Allergen
+	Page  int
+	Limit int
+}
+
+type Ingredient struct {
+	ID            int64
+	Name          string
+	Calories      float64
+	Protein       float64
+	Fat           float64
+	Carbohydrates float64
+	Allergens     []Allergen
+}
+
+type IngredientInput struct {
+	Name          *string
+	Calories      *float64
+	Protein       *float64
+	Fat           *float64
+	Carbohydrates *float64
+	AllergenIDs   *[]int64
+}
+
+type IngredientFilter struct {
+	Search, Sort string
+	Page, Limit  int
+}
+
+type IngredientPage struct {
+	Items []Ingredient
+	Page  int
+	Limit int
+}
+
+type Promotion struct {
+	IsEnabled        bool
+	StartsAt, EndsAt time.Time
+	ID               int64
+	Name             string
+	DiscountPercent  float64
+}
+
+type Restaurant struct {
+	ID          int64
+	Name        string
+	Description string
+	Address     string
+	Contacts    []Contact
+	WorkingTime []WorkingHours
+	Photos      []Photo
+}
+
+type Contact struct {
+	ID    int64
+	Type  string
+	Value string
+}
+
+type WorkingHours struct {
+	DayOfWeek int
+	OpenTime  string
+	CloseTime string
+}
+
+type DishDaySelection struct {
+	DishID     int64
+	SelectedAt time.Time
+}
+
+type DishViewStats struct {
+	DishID, Count, LastID int64
+	FirstView, LastView   time.Time
+}
+
+type PhotoOwner struct {
+	ObjectKey    string
+	IsArchived   bool
+	StoppedUntil *time.Time
 }

@@ -2,7 +2,7 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
+	"io"
 
 	"project/internal/domain/entity"
 )
@@ -15,11 +15,11 @@ type MenuService interface {
 }
 
 type ShowcaseService interface {
-	Restaurant(context.Context) (json.RawMessage, error)
+	Restaurant(context.Context) (entity.Restaurant, error)
 	Home(context.Context) (entity.Home, error)
 }
 
-type AdminService interface {
+type AuthService interface {
 	Login(context.Context, string, string) (string, error)
 	Authenticate(context.Context, string) (entity.Admin, error)
 	Logout(context.Context, string) error
@@ -31,4 +31,35 @@ type DishManagementService interface {
 	SaveDish(context.Context, int64, int64, entity.Dish) (int64, error)
 	SetDishState(context.Context, int64, int64, string, bool) error
 	DeleteDish(context.Context, int64, int64) ([]string, error)
+}
+
+type CategoryService interface {
+	Categories(context.Context, entity.CategoryFilter) (entity.CategoryPage, error)
+	Category(context.Context, int64) (entity.Category, error)
+	CreateCategory(context.Context, entity.CategoryInput) (entity.Category, error)
+	UpdateCategory(context.Context, int64, entity.CategoryInput) (entity.Category, error)
+	DeleteCategory(context.Context, int64) error
+}
+
+type AllergenService interface {
+	ListAllergens(context.Context, entity.AllergenFilter) (entity.AllergenPage, error)
+	GetAllergen(context.Context, int64) (entity.Allergen, error)
+	CreateAllergen(context.Context, entity.AllergenInput) (entity.Allergen, error)
+	UpdateAllergen(context.Context, int64, entity.AllergenInput) (entity.Allergen, error)
+	DeleteAllergen(context.Context, int64) error
+}
+
+type IngredientService interface {
+	ListIngredients(context.Context, entity.IngredientFilter) (entity.IngredientPage, error)
+	GetIngredient(context.Context, int64) (entity.Ingredient, error)
+	CreateIngredient(context.Context, entity.IngredientInput) (entity.Ingredient, error)
+	UpdateIngredient(context.Context, int64, entity.IngredientInput) (entity.Ingredient, error)
+	DeleteIngredient(context.Context, int64) error
+}
+
+type MediaService interface {
+	Upload(context.Context, string, int64, []byte, int, bool, string) (entity.Photo, error)
+	Open(context.Context, string, int64, bool) (io.ReadCloser, string, error)
+	Delete(context.Context, string, int64) error
+	Cleanup(context.Context, []string)
 }

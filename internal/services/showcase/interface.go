@@ -2,14 +2,19 @@ package showcase
 
 import (
 	"context"
-	"encoding/json"
+	"time"
 
 	"project/internal/domain/entity"
 )
 
 type Repository interface {
-	Restaurant(context.Context) (json.RawMessage, error)
-	DishOfDay(context.Context) (*entity.Dish, error)
-	Featured(context.Context, int64) ([]entity.Dish, error)
-	New(context.Context, int64) ([]entity.Dish, error)
+	GetRestaurant(context.Context) (entity.Restaurant, error)
+	ListDishes(context.Context, int64, string) ([]entity.Dish, error)
+	LoadDishPromotions(context.Context, []entity.Dish) error
+	LoadDishRelations(context.Context, []entity.Dish, bool) error
+	WithDishDayLock(context.Context, func(context.Context) error) error
+	GetDishDay(context.Context) (*entity.DishDaySelection, error)
+	ListDishViewStats(context.Context, time.Time, time.Time) ([]entity.DishViewStats, error)
+	UpsertDishDay(context.Context, entity.DishDaySelection) error
+	DeleteDishDay(context.Context) error
 }

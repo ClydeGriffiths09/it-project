@@ -1,0 +1,46 @@
+package postgres
+
+import "project/internal/domain/entity"
+
+func (r adminRow) toEntity() entity.Admin               { return entity.Admin(r) }
+func (r categoryRow) toEntity() entity.Category         { return entity.Category(r) }
+func (r allergenRow) toEntity() entity.Allergen         { return entity.Allergen(r) }
+func (r contactRow) toEntity() entity.Contact           { return entity.Contact(r) }
+func (r workingHoursRow) toEntity() entity.WorkingHours { return entity.WorkingHours(r) }
+
+func (r dishRow) toEntity() entity.Dish {
+	signature := r.SignatureSince != nil
+	return entity.Dish{
+		ID: r.ID, CategoryID: r.CategoryID, Name: r.Name, Description: r.Description,
+		PortionWeight: r.PortionWeight, Price: r.Price,
+		IsSignature: &signature, IsArchived: r.IsArchived, StoppedUntil: r.StoppedUntil,
+		CreatedAt: r.CreatedAt, SignatureSince: r.SignatureSince,
+		Photos: []entity.Photo{}, Promotions: []entity.Promotion{},
+	}
+}
+
+func (r photoRow) toEntity() entity.Photo {
+	return entity.Photo{ID: r.ID, ObjectKey: r.ObjectKey, Position: r.Position, IsPrimary: r.IsPrimary, Caption: r.Caption}
+}
+
+func (r dishNutritionRow) toEntity() entity.Nutrition {
+	return entity.Nutrition{IsManual: r.IsManual, Calories: r.Calories, Protein: r.Protein, Fat: r.Fat, Carbohydrates: r.Carbohydrates}
+}
+
+func (r ingredientRow) toEntity() entity.Ingredient {
+	return entity.Ingredient{ID: r.ID, Name: r.Name, Calories: r.Calories, Protein: r.Protein, Fat: r.Fat, Carbohydrates: r.Carbohydrates, Allergens: []entity.Allergen{}}
+}
+
+func convertSlice[T, R any](values []T, convert func(T) R) []R {
+	result := make([]R, len(values))
+	for i, value := range values {
+		result[i] = convert(value)
+	}
+	return result
+}
+
+func (r dishViewStatsRow) toEntity() entity.DishViewStats {
+	return entity.DishViewStats{
+		DishID: r.DishID, Count: r.Count, LastID: r.LastID, FirstView: r.FirstView, LastView: r.LastView,
+	}
+}

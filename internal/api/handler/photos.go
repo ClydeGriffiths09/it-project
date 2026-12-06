@@ -7,64 +7,52 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"project/internal/services/media"
+	"project/internal/domain/entity"
 )
+
+func (h *Handler) uploadDishPhoto(c *gin.Context) { h.uploadPhoto(c, "dishes") }
+
+func (h *Handler) uploadRestaurantPhoto(c *gin.Context) { h.uploadPhoto(c, "restaurant") }
+
+func (h *Handler) publicPhoto(c *gin.Context) { h.openPhoto(c, false) }
+
+func (h *Handler) getPhoto(c *gin.Context) { h.openPhoto(c, true) }
+
+func (h *Handler) deletePhoto(c *gin.Context) {
+	id, ok := idParam(c)
+	if !ok {
+		return
+	}
+	if err := h.deps.Media.Delete(c.Request.Context(), c.Param("kind"), id); err != nil {
+		h.respond(c, nil, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
 
 func (h *Handler) uploadPhoto(c *gin.Context, kind string) {
 	owner, ok := idParam(c)
 	if !ok {
 		return
 	}
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, media.MaxPhotoSize+(1<<20))
-	file, header, err := c.Request.FormFile("file")
-	if err != nil {
-		invalid(c)
+	upload, ok := readPhotoUpload(c)
+	if !ok {
 		return
 	}
-	defer file.Close()
-	if header.Size > media.MaxPhotoSize {
-		invalid(c)
-		return
-	}
-	data, err := io.ReadAll(io.LimitReader(file, media.MaxPhotoSize+1))
-	if err != nil {
-		invalid(c)
-		return
-	}
-	position := 0
-	if s := c.PostForm("position"); s != "" {
-		position, err = strconv.Atoi(s)
-		if err != nil {
-			invalid(c)
-			return
-		}
-	}
-	primary := false
-	if s := c.PostForm("is_primary"); s != "" {
-		primary, err = strconv.ParseBool(s)
-		if err != nil {
-			invalid(c)
-			return
-		}
-	}
-	p, err := h.media.Upload(c.Request.Context(), kind, owner, data, position, primary, c.PostForm("caption"))
+	p, err := h.deps.Media.Upload(c.Request.Context(), kind, owner, upload.data, upload.position, upload.primary, upload.caption)
 	if err != nil {
 		h.respond(c, nil, err)
 		return
 	}
-	c.JSON(http.StatusCreated, p)
+	c.JSON(http.StatusCreated, toPhotoResponse(kind, p))
 }
-
-func (h *Handler) uploadDishPhoto(c *gin.Context) { h.uploadPhoto(c, "dishes") }
-
-func (h *Handler) uploadRestaurantPhoto(c *gin.Context) { h.uploadPhoto(c, "restaurant") }
 
 func (h *Handler) openPhoto(c *gin.Context, admin bool) {
 	id, ok := idParam(c)
 	if !ok {
 		return
 	}
-	r, contentType, err := h.media.Open(c.Request.Context(), c.Param("kind"), id, admin)
+	r, contentType, err := h.deps.Media.Open(c.Request.Context(), c.Param("kind"), id, admin)
 	if err != nil {
 		h.respond(c, nil, err)
 		return
@@ -77,18 +65,38 @@ func (h *Handler) openPhoto(c *gin.Context, admin bool) {
 	}
 }
 
-func (h *Handler) publicPhoto(c *gin.Context) { h.openPhoto(c, false) }
-
-func (h *Handler) adminPhoto(c *gin.Context) { h.openPhoto(c, true) }
-
-func (h *Handler) deletePhoto(c *gin.Context) {
-	id, ok := idParam(c)
-	if !ok {
-		return
+func readPhotoUpload(c *gin.Context) (photoUpload, bool) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, entity.MaxPhotoSize+(1<<20))
+	file, header, err := c.Request.FormFile("file")
+	if err != nil {
+		invalid(c)
+		return photoUpload{}, false
 	}
-	if err := h.media.Delete(c.Request.Context(), c.Param("kind"), id); err != nil {
-		h.respond(c, nil, err)
-		return
+	defer file.Close()
+	if header.Size > entity.MaxPhotoSize {
+		invalid(c)
+		return photoUpload{}, false
 	}
-	c.Status(http.StatusNoContent)
+	data, err := io.ReadAll(io.LimitReader(file, entity.MaxPhotoSize+1))
+	if err != nil {
+		invalid(c)
+		return photoUpload{}, false
+	}
+	position := 0
+	if s := c.PostForm("position"); s != "" {
+		position, err = strconv.Atoi(s)
+		if err != nil {
+			invalid(c)
+			return photoUpload{}, false
+		}
+	}
+	primary := false
+	if s := c.PostForm("is_primary"); s != "" {
+		primary, err = strconv.ParseBool(s)
+		if err != nil {
+			invalid(c)
+			return photoUpload{}, false
+		}
+	}
+	return photoUpload{data: data, position: position, primary: primary, caption: c.PostForm("caption")}, true
 }

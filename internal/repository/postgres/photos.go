@@ -8,7 +8,7 @@ import (
 	"project/internal/domain/errs"
 )
 
-func (r *DishRepository) CreatePhoto(ctx context.Context, kind string, owner int64, key string, position int, primary bool, caption string) (entity.Photo, error) {
+func (r *PostgresRepository) CreatePhoto(ctx context.Context, kind string, owner int64, key string, position int, primary bool, caption string) (entity.Photo, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return entity.Photo{}, fmt.Errorf("postgres.CreatePhoto.begin: %w", err)
@@ -36,33 +36,33 @@ func (r *DishRepository) CreatePhoto(ctx context.Context, kind string, owner int
 		return p, fmt.Errorf("postgres.CreatePhoto.kind: %w", errs.ErrInvalid)
 	}
 	if err != nil {
-		return entity.Photo{}, fmt.Errorf("postgres.CreatePhoto.insert: %w", dbError(err))
+		return entity.Photo{}, fmt.Errorf("postgres.CreatePhoto.insert: %w", notFound(err))
 	}
 	if err = tx.Commit(); err != nil {
 		return entity.Photo{}, fmt.Errorf("postgres.CreatePhoto.commit: %w", err)
 	}
-	p.URL = fmt.Sprintf("/api/v1/photos/%s/%d", kind, p.ID)
 	return p, nil
 }
 
-func (r *DishRepository) PhotoKey(ctx context.Context, kind string, id int64, admin bool) (string, error) {
-	var q string
+func (r *PostgresRepository) GetPhotoOwner(ctx context.Context, kind string, id int64) (entity.PhotoOwner, error) {
+	var query string
 	switch kind {
 	case "dishes":
-		q = `SELECT p.object_key FROM dish_photos p JOIN dishes d ON d.id=p.dish_id WHERE p.id=$1 AND ($2 OR (` + visible + `))`
+		query = `
+   SELECT p.object_key, d.is_archived, d.stopped_until
+   FROM dish_photos p JOIN dishes d ON d.id = p.dish_id WHERE p.id = $1`
 	case "restaurant":
-		q = `SELECT object_key FROM restaurant_photos WHERE id=$1 AND ($2 OR true)`
+		query = `SELECT object_key FROM restaurant_photos WHERE id = $1`
 	default:
-		return "", fmt.Errorf("postgres.PhotoKey.kind: %w", errs.ErrInvalid)
+		return entity.PhotoOwner{}, fmt.Errorf("postgres.GetPhotoOwner.kind: %w", errs.ErrInvalid)
 	}
-	var key string
-	if err := r.db.GetContext(ctx, &key, q, id, admin); err != nil {
-		return "", fmt.Errorf("postgres.PhotoKey.select: %w", dbError(err))
+	var row photoOwnerRow
+	if err := r.db.GetContext(ctx, &row, query, id); err != nil {
+		return entity.PhotoOwner{}, fmt.Errorf("postgres.GetPhotoOwner.select: %w", notFound(err))
 	}
-	return key, nil
+	return entity.PhotoOwner(row), nil
 }
-
-func (r *DishRepository) DeletePhoto(ctx context.Context, kind string, id int64) (string, error) {
+func (r *PostgresRepository) DeletePhoto(ctx context.Context, kind string, id int64) (string, error) {
 	var q string
 	switch kind {
 	case "dishes":
@@ -74,7 +74,7 @@ func (r *DishRepository) DeletePhoto(ctx context.Context, kind string, id int64)
 	}
 	var key string
 	if err := r.db.GetContext(ctx, &key, q, id); err != nil {
-		return "", fmt.Errorf("postgres.DeletePhoto.delete: %w", dbError(err))
+		return "", fmt.Errorf("postgres.DeletePhoto.delete: %w", notFound(err))
 	}
 	return key, nil
 }

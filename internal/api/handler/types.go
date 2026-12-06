@@ -4,21 +4,24 @@ import (
 	"log/slog"
 	"time"
 
-	"project/internal/domain/entity"
-	"project/internal/services/media"
+	"project/internal/config"
 )
 
 type Handler struct {
-	dishService       DishManagementService
-	allergenService   AllergenAdminService
-	ingredientService IngredientAdminService
-	media             *media.Service
-	menu              MenuService
-	showcase          ShowcaseService
-	admin             AdminService
-	logger            *slog.Logger
-	sessionTTL        time.Duration
-	cookieSecure      bool
+	deps   Dependencies
+	logger *slog.Logger
+	config config.AdminConfig
+}
+
+type Dependencies struct {
+	Menu        MenuService
+	Showcase    ShowcaseService
+	Admin       AuthService
+	Dishes      DishManagementService
+	Categories  CategoryService
+	Allergens   AllergenService
+	Ingredients IngredientService
+	Media       MediaService
 }
 
 type loginRequest struct {
@@ -43,11 +46,195 @@ type dishIngredientRequest struct {
 }
 
 type managedDishResponse struct {
-	entity.Dish
+	dishResponse
 	StoppedUntil   *time.Time `json:"stopped_until"`
 	SignatureSince *time.Time `json:"signature_since"`
 }
 
 type dishStateRequest struct {
 	Enabled *bool `json:"enabled"`
+}
+
+type nutritionRequest struct {
+	IsManual      *bool    `json:"is_manual"`
+	Calories      *float64 `json:"calories"`
+	Protein       *float64 `json:"protein"`
+	Fat           *float64 `json:"fat"`
+	Carbohydrates *float64 `json:"carbohydrates"`
+}
+
+type photoUpload struct {
+	data     []byte
+	position int
+	primary  bool
+	caption  string
+}
+
+type categoryResponse struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Position int    `json:"position"`
+}
+
+type dishResponse struct {
+	ID              int64                     `json:"id"`
+	CategoryID      *int64                    `json:"category_id"`
+	Name            *string                   `json:"name"`
+	Description     *string                   `json:"description"`
+	PortionWeight   *float64                  `json:"portion_weight"`
+	Price           *float64                  `json:"price"`
+	FinalPrice      float64                   `json:"final_price"`
+	IsSignature     *bool                     `json:"is_signature"`
+	Photos          []dishPhotoResponse       `json:"photos"`
+	Ingredients     *[]dishIngredientResponse `json:"ingredients,omitempty"`
+	Allergens       *[]allergenResponse       `json:"allergens,omitempty"`
+	Nutrition       *nutritionResponse        `json:"nutrition,omitempty"`
+	ManualNutrition *nutritionResponse        `json:"manual_nutrition,omitempty"`
+	Promotions      []promotionResponse       `json:"promotions"`
+	IsArchived      *bool                     `json:"is_archived,omitempty"`
+	StoppedUntil    *time.Time                `json:"stopped_until,omitempty"`
+	CreatedAt       *time.Time                `json:"created_at,omitempty"`
+	SignatureSince  *time.Time                `json:"signature_since,omitempty"`
+}
+
+type dishIngredientResponse struct {
+	ID     int64   `json:"id"`
+	Name   string  `json:"name"`
+	Weight float64 `json:"weight"`
+}
+
+type nutritionResponse struct {
+	IsManual      bool     `json:"is_manual"`
+	Calories      *float64 `json:"calories"`
+	Protein       *float64 `json:"protein"`
+	Fat           *float64 `json:"fat"`
+	Carbohydrates *float64 `json:"carbohydrates"`
+}
+
+type dishPageResponse struct {
+	Items []dishResponse `json:"items"`
+	Page  int            `json:"page"`
+	Limit int            `json:"limit"`
+}
+
+type homeResponse struct {
+	Restaurant      restaurantResponse `json:"restaurant"`
+	DishOfDay       *dishResponse      `json:"dish_of_day"`
+	SignatureDishes []dishResponse     `json:"signature_dishes"`
+	NewDishes       []dishResponse     `json:"new_dishes"`
+}
+
+type adminResponse struct {
+	ID    int64  `json:"id"`
+	Login string `json:"login"`
+}
+
+type photoResponse struct {
+	ID        int64  `json:"id"`
+	ObjectKey string `json:"object_key"`
+	Position  int    `json:"position"`
+	IsPrimary bool   `json:"is_primary,omitempty"`
+	Caption   string `json:"caption,omitempty"`
+	URL       string `json:"url"`
+}
+
+type categoryPageResponse struct {
+	Items []categoryResponse `json:"items"`
+	Page  int                `json:"page"`
+	Limit int                `json:"limit"`
+}
+
+type allergenResponse struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type allergenPageResponse struct {
+	Items []allergenResponse `json:"items"`
+	Page  int                `json:"page"`
+	Limit int                `json:"limit"`
+}
+
+type ingredientResponse struct {
+	ID            int64              `json:"id"`
+	Name          string             `json:"name"`
+	Calories      float64            `json:"calories"`
+	Protein       float64            `json:"protein"`
+	Fat           float64            `json:"fat"`
+	Carbohydrates float64            `json:"carbohydrates"`
+	Allergens     []allergenResponse `json:"allergens"`
+}
+
+type ingredientPageResponse struct {
+	Items []ingredientResponse `json:"items"`
+	Page  int                  `json:"page"`
+	Limit int                  `json:"limit"`
+}
+
+type promotionResponse struct {
+	ID              int64   `json:"id"`
+	Name            string  `json:"name"`
+	DiscountPercent float64 `json:"discount_percent"`
+}
+
+type restaurantResponse struct {
+	ID          int64                     `json:"id"`
+	Name        string                    `json:"name"`
+	Description string                    `json:"description"`
+	Address     string                    `json:"address"`
+	Contacts    []contactResponse         `json:"contacts"`
+	WorkingTime []workingHoursResponse    `json:"working_time"`
+	Photos      []restaurantPhotoResponse `json:"photos"`
+}
+
+type contactResponse struct {
+	ID    int64  `json:"id"`
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
+type workingHoursResponse struct {
+	DayOfWeek int    `json:"day_of_week"`
+	OpenTime  string `json:"open_time"`
+	CloseTime string `json:"close_time"`
+}
+
+type categoryRequest struct {
+	Name     *string `json:"name"`
+	Position *int    `json:"position"`
+}
+
+type allergenRequest struct {
+	Name string `json:"name"`
+}
+
+type ingredientRequest struct {
+	Name          *string  `json:"name"`
+	Calories      *float64 `json:"calories"`
+	Protein       *float64 `json:"protein"`
+	Fat           *float64 `json:"fat"`
+	Carbohydrates *float64 `json:"carbohydrates"`
+	AllergenIDs   *[]int64 `json:"allergen_ids"`
+}
+
+type dishPhotoResponse struct {
+	ID        int64  `json:"id"`
+	ObjectKey string `json:"object_key"`
+	Position  int    `json:"position"`
+	URL       string `json:"url"`
+	IsPrimary bool   `json:"is_primary"`
+}
+
+type restaurantPhotoResponse struct {
+	ID        int64  `json:"id"`
+	ObjectKey string `json:"object_key"`
+	Position  int    `json:"position"`
+	URL       string `json:"url"`
+	Caption   string `json:"caption"`
+}
+
+type managedDishPageResponse struct {
+	Items []managedDishResponse `json:"items"`
+	Page  int                   `json:"page"`
+	Limit int                   `json:"limit"`
 }

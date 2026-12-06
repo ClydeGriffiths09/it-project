@@ -17,7 +17,10 @@ import (
 	"project/internal/repository/minio"
 	"project/internal/repository/postgres"
 	"project/internal/repository/redis"
-	"project/internal/services/admin"
+	"project/internal/services/allergens"
+	"project/internal/services/auth"
+	"project/internal/services/catalog"
+	"project/internal/services/ingredients"
 	"project/internal/services/media"
 	"project/internal/services/menu"
 	"project/internal/services/showcase"
@@ -40,47 +43,47 @@ func run(logger *slog.Logger) error {
 		return fmt.Errorf("main.run.loadConfig: %w", err)
 	}
 
-	db, err := postgres.New(&cfg.Postgres)
+	postgresRepo, err := postgres.New(&cfg.Postgres)
 	if err != nil {
 		return fmt.Errorf("main.run.connectPostgres: %w", err)
 	}
 	defer func() {
-		if err := db.Close(); err != nil {
+		if err := postgresRepo.Close(); err != nil {
 			logger.Error("failed to close postgres", "error", err)
 		}
 	}()
 	logger.Info("connected to postgres")
 
-	redisClient, err := redis.New(&cfg.Redis)
+	redisRepo, err := redis.New(&cfg.Redis)
 	if err != nil {
 		return fmt.Errorf("main.run.connectRedis: %w", err)
 	}
 	defer func() {
-		if err := redisClient.Close(); err != nil {
+		if err := redisRepo.Close(); err != nil {
 			logger.Error("failed to close redis", "error", err)
 		}
 	}()
 	logger.Info("connected to redis")
 
-	minioClient, err := minio.New(&cfg.Minio)
+	minioRepo, err := minio.New(&cfg.Minio)
 	if err != nil {
 		return fmt.Errorf("main.run.connectMinio: %w", err)
 	}
 	logger.Info("connected to minio")
 
-	menuRepo := postgres.NewMenuRepository(db)
-	menuService := menu.New(menuRepo, logger)
-	showcaseService := showcase.New(menuRepo)
-	adminService := admin.New(postgres.NewAdminRepository(db), redis.NewSessionRepository(redisClient), postgres.NewCategoryRepository(db), cfg.Admin.SessionTTL)
-	dishRepo := postgres.NewDishRepository(db)
-	adminService.SetDishRepository(dishRepo)
-	mediaService := media.New(dishRepo, minio.NewPhotoStorage(minioClient, cfg.Minio.BucketName), logger)
-	apiHandler := handler.New(menuService, showcaseService, adminService, logger, cfg.Admin.SessionTTL, cfg.Admin.CookieSecure)
-	apiHandler.SetManagement(adminService, mediaService)
-	apiHandler.SetCatalog(
-		admin.NewAllergenService(postgres.NewAllergenRepository(db)),
-		admin.NewIngredientService(postgres.NewIngredientRepository(db)),
-	)
+	menuService := menu.New(postgresRepo, logger)
+	showcaseService := showcase.New(postgresRepo)
+	authService := auth.New(postgresRepo, redisRepo, cfg.Admin.SessionTTL)
+	catalogService := catalog.New(postgresRepo)
+	mediaService := media.New(postgresRepo, minioRepo, logger)
+
+	apiHandler := handler.New(handler.Dependencies{
+		Menu: menuService, Showcase: showcaseService,
+		Admin: authService, Dishes: catalogService, Categories: catalogService,
+		Allergens:   allergens.New(postgresRepo),
+		Ingredients: ingredients.New(postgresRepo),
+		Media:       mediaService,
+	}, cfg.Admin, logger)
 
 	server := &http.Server{
 		Addr:              net.JoinHostPort("", cfg.App.Port),

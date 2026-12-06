@@ -6,34 +6,17 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"log/slog"
+	"math"
 	"net/http"
 	"time"
 
 	"project/internal/domain/entity"
 	"project/internal/domain/errs"
+	"project/internal/services/dishrules"
 )
 
-const MaxPhotoSize = 10 << 20
-
-type Repository interface {
-	CreatePhoto(context.Context, string, int64, string, int, bool, string) (entity.Photo, error)
-	PhotoKey(context.Context, string, int64, bool) (string, error)
-	DeletePhoto(context.Context, string, int64) (string, error)
-}
-
-type Storage interface {
-	Put(context.Context, string, []byte, string) error
-	Open(context.Context, string) (io.ReadCloser, string, error)
-	Delete(context.Context, string) error
-}
-
-func New(repo Repository, storage Storage, logger *slog.Logger) *Service {
-	return &Service{repo, storage, logger}
-}
-
 func (s *Service) Upload(ctx context.Context, kind string, owner int64, data []byte, position int, primary bool, caption string) (entity.Photo, error) {
-	if len(data) == 0 || len(data) > MaxPhotoSize || position < 0 {
+	if (kind != "dishes" && kind != "restaurant") || len(data) == 0 || len(data) > entity.MaxPhotoSize || position < 0 || position > math.MaxInt32 {
 		return entity.Photo{}, fmt.Errorf("media.Upload.validate: %w", errs.ErrInvalid)
 	}
 	contentType := http.DetectContentType(data)
@@ -61,11 +44,14 @@ func (s *Service) Upload(ctx context.Context, kind string, owner int64, data []b
 }
 
 func (s *Service) Open(ctx context.Context, kind string, id int64, admin bool) (io.ReadCloser, string, error) {
-	key, err := s.repo.PhotoKey(ctx, kind, id, admin)
+	owner, err := s.repo.GetPhotoOwner(ctx, kind, id)
 	if err != nil {
 		return nil, "", fmt.Errorf("media.Open.find: %w", err)
 	}
-	r, t, err := s.storage.Open(ctx, key)
+	if !admin && !dishrules.Visible(entity.Dish{IsArchived: &owner.IsArchived, StoppedUntil: owner.StoppedUntil}, time.Now()) {
+		return nil, "", fmt.Errorf("media.Open.visibility: %w", errs.ErrNotFound)
+	}
+	r, t, err := s.storage.Open(ctx, owner.ObjectKey)
 	if err != nil {
 		return nil, "", fmt.Errorf("media.Open.read: %w", err)
 	}

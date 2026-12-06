@@ -11,40 +11,41 @@ import (
 )
 
 func (h *Handler) respond(c *gin.Context, value any, err error) {
+	h.respondStatus(c, http.StatusOK, value, err)
+}
+
+func (h *Handler) respondStatus(c *gin.Context, status int, value any, err error) {
 	if err == nil {
-		c.JSON(http.StatusOK, value)
+		if status == http.StatusNoContent {
+			c.Status(status)
+		} else {
+			c.JSON(status, value)
+		}
 		return
 	}
-	if errors.Is(err, errs.ErrUnknownIngredient) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "unknown_ingredient", "message": "Ingredient does not exist"}})
-		return
-	}
-	if errors.Is(err, errs.ErrInvalid) {
+	switch {
+	case errors.Is(err, errs.ErrInvalid):
 		invalid(c)
-		return
-	}
-	if errors.Is(err, errs.ErrConflict) {
-		c.JSON(http.StatusConflict, gin.H{"error": gin.H{"code": "conflict", "message": "Resource conflict"}})
-		return
-	}
-	if errors.Is(err, errs.ErrUnauthorized) {
+	case errors.Is(err, errs.ErrUnauthorized):
 		unauthorized(c)
-		return
+	case errors.Is(err, errs.ErrNotFound):
+		errorResponse(c, http.StatusNotFound, "not_found", "Resource not found")
+	default:
+		h.logger.ErrorContext(c.Request.Context(), "request failed", "error", err)
+		errorResponse(c, http.StatusInternalServerError, "internal_error", "Internal server error")
 	}
-	if errors.Is(err, errs.ErrNotFound) {
-		c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": "not_found", "message": "Resource not found"}})
-		return
-	}
-	h.logger.ErrorContext(c.Request.Context(), "request failed", "error", err)
-	c.JSON(http.StatusInternalServerError, gin.H{"error": gin.H{"code": "internal_error", "message": "Internal server error"}})
+}
+
+func errorResponse(c *gin.Context, status int, code, message string) {
+	c.JSON(status, gin.H{"error": gin.H{"code": code, "message": message}})
 }
 
 func unauthorized(c *gin.Context) {
-	c.JSON(http.StatusUnauthorized, gin.H{"error": gin.H{"code": "unauthorized", "message": "Authentication required"}})
+	errorResponse(c, http.StatusUnauthorized, "unauthorized", "Authentication required")
 }
 
 func invalid(c *gin.Context) {
-	c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"code": "invalid_request", "message": "Invalid request parameters"}})
+	errorResponse(c, http.StatusBadRequest, "invalid_request", "Invalid request parameters")
 }
 
 func idParam(c *gin.Context) (int64, bool) {
@@ -54,4 +55,29 @@ func idParam(c *gin.Context) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+func bindJSON(c *gin.Context, value any) bool {
+	if err := c.ShouldBindJSON(value); err != nil {
+		invalid(c)
+		return false
+	}
+	return true
+}
+
+func pagination(c *gin.Context) (page, limit int, ok bool) {
+	page, pageErr := intQuery(c, "page", 1)
+	limit, limitErr := intQuery(c, "limit", 20)
+	if pageErr != nil || limitErr != nil {
+		invalid(c)
+		return 0, 0, false
+	}
+	return page, limit, true
+}
+
+func intQuery(c *gin.Context, name string, fallback int) (int, error) {
+	if value, exists := c.GetQuery(name); exists {
+		return strconv.Atoi(value)
+	}
+	return fallback, nil
 }

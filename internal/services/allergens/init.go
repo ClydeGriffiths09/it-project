@@ -1,0 +1,5 @@
+package allergens
+
+func New(repo Repository) *Service {
+	return &Service{repo: repo}
+}
