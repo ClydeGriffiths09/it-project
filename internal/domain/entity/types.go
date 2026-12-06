@@ -165,6 +165,19 @@ type Restaurant struct {
 	Photos      []Photo
 }
 
+type RestaurantInput struct {
+	Name        string
+	Description string
+	Address     string
+	Contacts    []ContactInput
+	WorkingTime []WorkingHours
+}
+
+type ContactInput struct {
+	Type  string
+	Value string
+}
+
 type Contact struct {
 	ID    int64
 	Type  string

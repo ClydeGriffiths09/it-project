@@ -15,6 +15,7 @@ type MenuService interface {
 }
 
 type ShowcaseService interface {
+	SaveRestaurant(context.Context, entity.RestaurantInput) (int64, bool, error)
 	Restaurant(context.Context) (entity.Restaurant, error)
 	Home(context.Context) (entity.Home, error)
 }

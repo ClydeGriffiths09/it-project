@@ -177,6 +177,25 @@ type promotionResponse struct {
 	DiscountPercent float64 `json:"discount_percent"`
 }
 
+type restaurantRequest struct {
+	Name        string                `json:"name"`
+	Description string                `json:"description"`
+	Address     string                `json:"address"`
+	Contacts    []contactRequest      `json:"contacts"`
+	WorkingTime []workingHoursRequest `json:"working_time"`
+}
+
+type contactRequest struct {
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
+type workingHoursRequest struct {
+	DayOfWeek int    `json:"day_of_week"`
+	OpenTime  string `json:"open_time"`
+	CloseTime string `json:"close_time"`
+}
+
 type restaurantResponse struct {
 	ID          int64                     `json:"id"`
 	Name        string                    `json:"name"`
