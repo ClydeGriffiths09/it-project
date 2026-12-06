@@ -23,6 +23,7 @@ import (
 	"project/internal/services/ingredients"
 	"project/internal/services/media"
 	"project/internal/services/menu"
+	"project/internal/services/promotions"
 	"project/internal/services/showcase"
 )
 
@@ -82,6 +83,7 @@ func run(logger *slog.Logger) error {
 		Admin: authService, Dishes: catalogService, Categories: catalogService,
 		Allergens:   allergens.New(postgresRepo),
 		Ingredients: ingredients.New(postgresRepo),
+		Promotions:  promotions.New(postgresRepo),
 		Media:       mediaService,
 	}, cfg.Admin, logger)
 

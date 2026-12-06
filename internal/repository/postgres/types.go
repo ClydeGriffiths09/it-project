@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 	"time"
 )
 
@@ -137,4 +138,10 @@ type photoOwnerRow struct {
 	ObjectKey    string     `db:"object_key"`
 	IsArchived   bool       `db:"is_archived"`
 	StoppedUntil *time.Time `db:"stopped_until"`
+}
+
+type managedPromotionRow struct {
+	promotionRow
+	AppliesToAll bool          `db:"applies_to_all"`
+	DishIDs      pq.Int64Array `db:"dish_ids"`
 }
