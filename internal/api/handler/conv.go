@@ -226,3 +226,13 @@ func toDishPhotoResponse(p entity.Photo) dishPhotoResponse {
 func toRestaurantPhotoResponse(p entity.Photo) restaurantPhotoResponse {
 	return restaurantPhotoResponse{ID: p.ID, ObjectKey: p.ObjectKey, Position: p.Position, URL: photoURL("restaurant", p.ID), Caption: p.Caption}
 }
+
+func (r promotionRequest) toEntity() entity.PromotionInput {
+	return entity.PromotionInput{Name: r.Name, DiscountPercent: r.DiscountPercent, StartsAt: r.StartsAt, EndsAt: r.EndsAt, IsEnabled: r.IsEnabled, AppliesToAll: r.AppliesToAll, DishIDs: r.DishIDs}
+}
+func toManagedPromotionResponse(p entity.Promotion) managedPromotionResponse {
+	return managedPromotionResponse{ID: p.ID, Name: p.Name, DiscountPercent: p.DiscountPercent, StartsAt: p.StartsAt, EndsAt: p.EndsAt, IsEnabled: p.IsEnabled, AppliesToAll: p.AppliesToAll, DishIDs: p.DishIDs}
+}
+func toPromotionPageResponse(p entity.PromotionPage) promotionPageResponse {
+	return promotionPageResponse{Items: convertSlice(p.Items, toManagedPromotionResponse), Page: p.Page, Limit: p.Limit}
+}

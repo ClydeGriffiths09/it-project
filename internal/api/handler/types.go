@@ -21,6 +21,7 @@ type Dependencies struct {
 	Categories  CategoryService
 	Allergens   AllergenService
 	Ingredients IngredientService
+	Promotions  PromotionService
 	Media       MediaService
 }
 
@@ -256,4 +257,29 @@ type managedDishPageResponse struct {
 	Items []managedDishResponse `json:"items"`
 	Page  int                   `json:"page"`
 	Limit int                   `json:"limit"`
+}
+
+type promotionRequest struct {
+	Name            string    `json:"name"`
+	DiscountPercent float64   `json:"discount_percent"`
+	StartsAt        time.Time `json:"starts_at"`
+	EndsAt          time.Time `json:"ends_at"`
+	IsEnabled       *bool     `json:"is_enabled"`
+	AppliesToAll    *bool     `json:"applies_to_all"`
+	DishIDs         []int64   `json:"dish_ids"`
+}
+type managedPromotionResponse struct {
+	ID              int64     `json:"id"`
+	Name            string    `json:"name"`
+	DiscountPercent float64   `json:"discount_percent"`
+	StartsAt        time.Time `json:"starts_at"`
+	EndsAt          time.Time `json:"ends_at"`
+	IsEnabled       bool      `json:"is_enabled"`
+	AppliesToAll    bool      `json:"applies_to_all"`
+	DishIDs         []int64   `json:"dish_ids"`
+}
+type promotionPageResponse struct {
+	Items []managedPromotionResponse `json:"items"`
+	Page  int                        `json:"page"`
+	Limit int                        `json:"limit"`
 }

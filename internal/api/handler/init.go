@@ -58,6 +58,12 @@ func (h *Handler) InitRouters() *gin.Engine {
 	admin.PUT("/dishes/:id/archive", h.archiveDish)
 	admin.DELETE("/dishes/:id", h.deleteDish)
 
+	admin.GET("/promotions", h.listPromotions)
+	admin.GET("/promotions/:id", h.getPromotion)
+	admin.POST("/promotions", h.createPromotion)
+	admin.PUT("/promotions/:id", h.updatePromotion)
+	admin.DELETE("/promotions/:id", h.deletePromotion)
+
 	admin.POST("/dishes/:id/photos", h.uploadDishPhoto)
 	admin.GET("/info", h.info)
 	admin.PUT("/info", h.saveRestaurant)

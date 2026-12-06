@@ -153,6 +153,8 @@ type Promotion struct {
 	ID               int64
 	Name             string
 	DiscountPercent  float64
+	AppliesToAll     bool
+	DishIDs          []int64
 }
 
 type Restaurant struct {
@@ -204,4 +206,20 @@ type PhotoOwner struct {
 	ObjectKey    string
 	IsArchived   bool
 	StoppedUntil *time.Time
+}
+
+type PromotionInput struct {
+	Name                    string
+	DiscountPercent         float64
+	StartsAt, EndsAt        time.Time
+	IsEnabled, AppliesToAll *bool
+	DishIDs                 []int64
+}
+type PromotionFilter struct {
+	Search, Sort string
+	Page, Limit  int
+}
+type PromotionPage struct {
+	Items       []Promotion
+	Page, Limit int
 }

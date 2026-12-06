@@ -44,3 +44,9 @@ func (r dishViewStatsRow) toEntity() entity.DishViewStats {
 		DishID: r.DishID, Count: r.Count, LastID: r.LastID, FirstView: r.FirstView, LastView: r.LastView,
 	}
 }
+
+func (r managedPromotionRow) toEntity() entity.Promotion {
+	ids := make([]int64, len(r.DishIDs))
+	copy(ids, r.DishIDs)
+	return entity.Promotion{ID: r.ID, Name: r.Name, DiscountPercent: r.DiscountPercent, StartsAt: r.StartsAt, EndsAt: r.EndsAt, IsEnabled: r.IsEnabled, AppliesToAll: r.AppliesToAll, DishIDs: ids}
+}

@@ -64,3 +64,10 @@ type MediaService interface {
 	Delete(context.Context, string, int64) error
 	Cleanup(context.Context, []string)
 }
+
+type PromotionService interface {
+	ListPromotions(context.Context, entity.PromotionFilter) (entity.PromotionPage, error)
+	GetPromotion(context.Context, int64) (entity.Promotion, error)
+	SavePromotion(context.Context, int64, entity.PromotionInput) (entity.Promotion, error)
+	DeletePromotion(context.Context, int64) error
+}
