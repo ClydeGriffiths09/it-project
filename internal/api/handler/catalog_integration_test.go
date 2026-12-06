@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"project/internal/services/auth"
 	"project/internal/services/catalog"
 	"project/internal/services/ingredients"
+	"project/internal/services/media"
 	"project/internal/services/menu"
 )
 
@@ -43,6 +45,16 @@ func (s *catalogTestSessions) GetAdminID(_ context.Context, token string) (int64
 }
 func (s *catalogTestSessions) Delete(_ context.Context, token string) error {
 	delete(s.sessions, token)
+	return nil
+}
+
+type catalogTestPhotoStorage struct {
+	media.Storage
+	deleted []string
+}
+
+func (s *catalogTestPhotoStorage) Delete(_ context.Context, key string) error {
+	s.deleted = append(s.deleted, key)
 	return nil
 }
 
@@ -102,6 +114,7 @@ func TestCatalogAdminIntegration(t *testing.T) {
 	repo := postgres.NewRepository(db)
 	authService := auth.New(repo, &catalogTestSessions{sessions: map[string]int64{}}, time.Hour)
 	catalogService := catalog.New(repo)
+	photoStorage := &catalogTestPhotoStorage{}
 	h := New(Dependencies{
 		Menu:        menu.New(repo, slog.Default()),
 		Admin:       authService,
@@ -109,6 +122,7 @@ func TestCatalogAdminIntegration(t *testing.T) {
 		Categories:  catalogService,
 		Allergens:   allergens.New(repo),
 		Ingredients: ingredients.New(repo),
+		Media:       media.New(repo, photoStorage, slog.Default()),
 	}, config.AdminConfig{SessionTTL: time.Hour}, slog.Default())
 	router := h.InitRouters()
 	const base = "/api/v1/admin"
@@ -172,6 +186,17 @@ func TestCatalogAdminIntegration(t *testing.T) {
 	if category.ID <= 0 {
 		t.Fatal("missing category ID")
 	}
+	var categories []categoryResponse
+	decode(request("GET", "/api/v1/categories", "", 200, false), &categories)
+	if !slices.Contains(categories, category) {
+		t.Fatalf("category %d missing from public menu", category.ID)
+	}
+	var publicCategory categoryResponse
+	decode(request("GET", fmt.Sprintf("/api/v1/categories/%d", category.ID), "", 200, false), &publicCategory)
+	if publicCategory != category {
+		t.Fatalf("public category = %+v, want %+v", publicCategory, category)
+	}
+
 	var secondCategory categoryResponse
 	decode(request("POST", base+"/categories", fmt.Sprintf(`{"name":%q}`, prefix+"Other"), 201, true), &secondCategory)
 	checkCode(request("PATCH", pathID("categories", category.ID), fmt.Sprintf(`{"name":%q}`, secondCategory.Name), 500, true), "internal_error")
@@ -379,7 +404,30 @@ func TestCatalogAdminIntegration(t *testing.T) {
 		t.Fatalf("composition not cleared: %+v", d)
 	}
 	request("PATCH", dp, fmt.Sprintf(`{"ingredients":[{"ingredient_id":%d,"weight":10}]}`, i.ID), 200, true)
+	listContainsDish := func(status string, want bool) {
+		t.Helper()
+		path := fmt.Sprintf("%s/dishes?category_id=%d&search=%s&status=%s", base, category.ID, url.QueryEscape(prefix), status)
+		var page managedDishPageResponse
+		decode(request("GET", path, "", 200, true), &page)
+		if len(page.Items) != 0 && (len(page.Items) != 1 || page.Items[0].ID != dishResult.ID) {
+			t.Fatalf("unexpected dishes for status %q: %+v", status, page.Items)
+		}
+		if (len(page.Items) == 1) != want {
+			t.Fatalf("status %q: got %d dishes, want dish present=%v", status, len(page.Items), want)
+		}
+	}
+	listContainsDish("active", true)
+	listContainsDish("stopped", false)
+	request("PUT", dp+"/stop", `{"enabled":true}`, 204, true)
+	listContainsDish("active", false)
+	listContainsDish("stopped", true)
+	checkCode(request("GET", publicPath, "", 404, false), "not_found")
+	request("PUT", dp+"/stop", `{"enabled":false}`, 204, true)
+	listContainsDish("active", true)
+
 	request("PUT", dp+"/archive", `{"enabled":true}`, 204, true)
+	listContainsDish("archived", true)
+	listContainsDish("active", false)
 	checkCode(request("DELETE", ip, "", 500, true), "internal_error")
 	checkCode(request("DELETE", pathID("categories", category.ID), "", 500, true), "internal_error")
 	request("PATCH", dp, `{"ingredients":[]}`, 200, true)
@@ -405,6 +453,36 @@ func TestCatalogAdminIntegration(t *testing.T) {
 	if err := db.GetContext(ctx, &linkAudit, `SELECT EXISTS(SELECT 1 FROM audit_log WHERE admin_id=$1 AND entity_type='dish_ingredients' AND operation='INSERT' AND (new_data->>'dish_id')::bigint=$2 AND (new_data->>'ingredient_id')::bigint=$3)`, actor, dishResult.ID, i.ID); err != nil || !linkAudit {
 		t.Fatalf("missing dish link audit: %v", err)
 	}
+	var individualPhotoID, dishPhotoID int64
+	firstPhotoKey, secondPhotoKey := prefix+"photo-one", prefix+"photo-two"
+	for _, photo := range []struct {
+		key string
+		id  *int64
+	}{{firstPhotoKey, &individualPhotoID}, {secondPhotoKey, &dishPhotoID}} {
+		if err := db.GetContext(ctx, photo.id, `INSERT INTO dish_photos(dish_id, object_key) VALUES($1, $2) RETURNING id`, dishResult.ID, photo.key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	photoPath := fmt.Sprintf("%s/photos/dishes/%d", base, individualPhotoID)
+	request("DELETE", photoPath, "", 204, true)
+	checkCode(request("DELETE", photoPath, "", 404, true), "not_found")
+	var individualPhotoExists bool
+	if err := db.GetContext(ctx, &individualPhotoExists, `SELECT EXISTS (SELECT 1 FROM dish_photos WHERE id=$1)`, individualPhotoID); err != nil || individualPhotoExists {
+		t.Fatalf("photo metadata was not deleted: exists=%v err=%v", individualPhotoExists, err)
+	}
+
+	request("DELETE", dp, "", 204, true)
+	checkCode(request("GET", dp, "", 404, true), "not_found")
+	var relatedRowsExist bool
+	if err := db.GetContext(ctx, &relatedRowsExist, `SELECT EXISTS(SELECT 1 FROM dish_photos WHERE id=$1)
+      OR EXISTS(SELECT 1 FROM dish_views WHERE dish_id=$2)
+      OR EXISTS(SELECT 1 FROM dish_nutrition WHERE dish_id=$2)`, dishPhotoID, dishResult.ID); err != nil || relatedRowsExist {
+		t.Fatalf("related dish rows were not deleted: exists=%v err=%v", relatedRowsExist, err)
+	}
+	if !slices.Equal(photoStorage.deleted, []string{firstPhotoKey, secondPhotoKey}) {
+		t.Fatalf("deleted storage keys = %v, want both photo keys once", photoStorage.deleted)
+	}
+
 	request("POST", base+"/logout", "", 204, true)
 	request("GET", base+"/ingredients", "", 401, true)
 }
