@@ -34,7 +34,7 @@ type dishRequest struct {
 	Price         *float64                 `json:"price"`
 	IsSignature   *bool                    `json:"is_signature"`
 	Ingredients   *[]dishIngredientRequest `json:"ingredients"`
-	Nutrition     *entity.Nutrition        `json:"nutrition"`
+	Nutrition     *nutritionRequest        `json:"nutrition"`
 }
 
 type dishIngredientRequest struct {

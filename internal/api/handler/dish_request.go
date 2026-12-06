@@ -16,7 +16,7 @@ func (r *dishRequest) UnmarshalJSON(data []byte) error {
 		return errs.ErrInvalid
 	}
 	for key, raw := range fields {
-		if strings.EqualFold(key, "ingredients") && string(raw) == "null" {
+		if (strings.EqualFold(key, "ingredients") || strings.EqualFold(key, "nutrition")) && string(raw) == "null" {
 			return errs.ErrInvalid
 		}
 	}
@@ -32,7 +32,7 @@ func (r dishRequest) dish() entity.Dish {
 		PortionWeight: r.PortionWeight,
 		Price:         r.Price,
 		IsSignature:   r.IsSignature,
-		Nutrition:     r.Nutrition,
+		Nutrition:     r.Nutrition.nutrition(),
 	}
 	if r.Ingredients != nil {
 		ingredients := make([]entity.DishIngredient, 0, len(*r.Ingredients))

@@ -119,9 +119,85 @@ def main():
             and public_dish["allergens"] == [],
             "Public dish does not reflect ingredient changes",
         )
+
+        manual = {
+            "is_manual": True,
+            "calories": 123.45,
+            "protein": 0,
+            "fat": 5.5,
+            "carbohydrates": 20,
+        }
+        public_path = f"/api/v1/dishes/{dish['id']}"
+        request(anonymous, "PATCH", dish_path, 401, {"nutrition": manual})
+        request(authenticated, "PATCH", dish_path, 200, {"nutrition": manual})
+        require(
+            request(anonymous, "GET", public_path, 200)["nutrition"] == manual,
+            "Manual nutrition was not published",
+        )
+        request(authenticated, "PATCH", ingredient_path, 200, {"calories": 300})
+        require(
+            request(anonymous, "GET", public_path, 200)["nutrition"] == manual,
+            "Ingredient edit changed manual nutrition",
+        )
+        request(
+            authenticated,
+            "PATCH",
+            dish_path,
+            400,
+            {"price": 999, "nutrition": {"is_manual": True, "calories": 1}},
+        )
+        unchanged = request(authenticated, "GET", dish_path, 200)
+        require(
+            unchanged["price"] == 300 and unchanged["nutrition"] == manual,
+            "Invalid nutrition request changed the dish",
+        )
+        request(
+            authenticated, "PATCH", dish_path, 200, {"nutrition": {"is_manual": False}}
+        )
+        automatic = request(authenticated, "GET", dish_path, 200)
+        require(
+            automatic["nutrition"]
+            == {
+                "is_manual": False,
+                "calories": 300,
+                "protein": 10,
+                "fat": 5,
+                "carbohydrates": 20,
+            },
+            "Automatic calculation did not use current ingredients",
+        )
+        require(
+            automatic["manual_nutrition"] == manual, "Saved manual nutrition was lost"
+        )
+        require(
+            "manual_nutrition" not in request(anonymous, "GET", public_path, 200),
+            "Saved manual settings were exposed to visitors",
+        )
         request(authenticated, "PATCH", dish_path, 200, {"ingredients": []})
         cleared = request(authenticated, "GET", dish_path, 200)
         require(cleared["ingredients"] == [], "Dish composition was not cleared")
+        require(
+            cleared["nutrition"]
+            == {
+                "is_manual": False,
+                "calories": 0,
+                "protein": 0,
+                "fat": 0,
+                "carbohydrates": 0,
+            },
+            "Empty composition did not produce zero nutrition",
+        )
+        request(
+            authenticated,
+            "PATCH",
+            dish_path,
+            200,
+            {"nutrition": automatic["manual_nutrition"]},
+        )
+        require(
+            request(anonymous, "GET", public_path, 200)["nutrition"] == manual,
+            "Previously saved manual values could not be restored",
+        )
     finally:
         cleanup_errors = []
         for path in reversed(fixtures):
@@ -139,7 +215,7 @@ def main():
             )
     request(anonymous, "GET", ADMIN + "/me", 401, cookie=stale_cookie)
     print(
-        "PASS: protected catalog routes, real session, CRUD conflicts, live nutrition/allergens, logout"
+        "PASS: protected catalog routes, real session, CRUD conflicts, live nutrition/allergens, nutrition modes, logout"
     )
 
 

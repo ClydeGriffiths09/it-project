@@ -37,21 +37,8 @@ func (s *Service) SaveDish(ctx context.Context, adminID, id int64, d entity.Dish
 	if err := validateDishIngredients(d.Ingredients); err != nil {
 		return 0, fmt.Errorf("admin.SaveDish.ingredients: %w", err)
 	}
-	if d.Nutrition != nil {
-		n := d.Nutrition
-		vals := []*float64{n.Calories, n.Protein, n.Fat, n.Carbohydrates}
-		for _, v := range vals {
-			if (n.IsManual && v == nil) || (v != nil && *v < 0) {
-				return 0, fmt.Errorf("admin.SaveDish.nutrition: %w", errs.ErrInvalid)
-			}
-		}
-		if !n.IsManual {
-			for _, v := range vals {
-				if v != nil {
-					return 0, fmt.Errorf("admin.SaveDish.nutrition: %w", errs.ErrInvalid)
-				}
-			}
-		}
+	if err := validateDishNutrition(d.Nutrition); err != nil {
+		return 0, fmt.Errorf("admin.SaveDish.nutrition: %w", err)
 	}
 	result, err := s.dishes.SaveDish(ctx, adminID, id, d)
 	if err != nil {

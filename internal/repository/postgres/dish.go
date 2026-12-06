@@ -38,7 +38,20 @@ func dbError(err error) error {
 }
 
 func managedDishJSON() string {
-	return `(` + dishJSON + `) || jsonb_build_object('is_archived',d.is_archived,'stopped_until',d.stopped_until,'created_at',d.created_at,'signature_since',d.signature_since)`
+	return `(` + dishJSON + `) || jsonb_build_object(
+        'is_archived', d.is_archived,
+        'stopped_until', d.stopped_until,
+        'created_at', d.created_at,
+        'signature_since', d.signature_since,
+        'manual_nutrition', (
+            SELECT jsonb_build_object(
+                'is_manual', true, 'calories', n.calories, 'protein', n.protein,
+                'fat', n.fat, 'carbohydrates', n.carbohydrates
+            )
+            FROM dish_nutrition n
+            WHERE n.dish_id = d.id AND n.calories IS NOT NULL
+        )
+    )`
 }
 
 func (r *DishRepository) ListDishes(ctx context.Context, f entity.DishFilter) (entity.Page, error) {
@@ -127,13 +140,7 @@ func (r *DishRepository) SaveDish(ctx context.Context, adminID, id int64, d enti
 		}
 	}
 	if d.Nutrition != nil {
-		n := d.Nutrition
-		if n.IsManual {
-			_, err = tx.ExecContext(ctx, `UPDATE dish_nutrition SET is_manual=true,calories=$2,protein=$3,fat=$4,carbohydrates=$5 WHERE dish_id=$1`, id, n.Calories, n.Protein, n.Fat, n.Carbohydrates)
-		} else {
-			_, err = tx.ExecContext(ctx, `UPDATE dish_nutrition SET is_manual=false WHERE dish_id=$1`, id)
-		}
-		if err != nil {
+		if err = saveDishNutrition(ctx, tx, id, d.Nutrition); err != nil {
 			return 0, fmt.Errorf("postgres.SaveDish.nutrition: %w", dbError(err))
 		}
 	}

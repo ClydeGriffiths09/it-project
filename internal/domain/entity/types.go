@@ -19,23 +19,24 @@ type DishFilter struct {
 }
 
 type Dish struct {
-	ID             int64             `json:"id"`
-	CategoryID     *int64            `json:"category_id"`
-	Name           *string           `json:"name"`
-	Description    *string           `json:"description"`
-	PortionWeight  *float64          `json:"portion_weight"`
-	Price          *float64          `json:"price"`
-	FinalPrice     float64           `json:"final_price"`
-	IsSignature    *bool             `json:"is_signature"`
-	Photos         json.RawMessage   `json:"photos"`
-	Ingredients    *[]DishIngredient `json:"ingredients,omitempty"`
-	Allergens      json.RawMessage   `json:"allergens,omitempty"`
-	Nutrition      *Nutrition        `json:"nutrition,omitempty"`
-	Promotions     json.RawMessage   `json:"promotions"`
-	IsArchived     *bool             `json:"is_archived,omitempty"`
-	StoppedUntil   *time.Time        `json:"stopped_until,omitempty"`
-	CreatedAt      *time.Time        `json:"created_at,omitempty"`
-	SignatureSince *time.Time        `json:"signature_since,omitempty"`
+	ID              int64             `json:"id"`
+	CategoryID      *int64            `json:"category_id"`
+	Name            *string           `json:"name"`
+	Description     *string           `json:"description"`
+	PortionWeight   *float64          `json:"portion_weight"`
+	Price           *float64          `json:"price"`
+	FinalPrice      float64           `json:"final_price"`
+	IsSignature     *bool             `json:"is_signature"`
+	Photos          json.RawMessage   `json:"photos"`
+	Ingredients     *[]DishIngredient `json:"ingredients,omitempty"`
+	Allergens       json.RawMessage   `json:"allergens,omitempty"`
+	Nutrition       *Nutrition        `json:"nutrition,omitempty"`
+	ManualNutrition *Nutrition        `json:"manual_nutrition,omitempty"`
+	Promotions      json.RawMessage   `json:"promotions"`
+	IsArchived      *bool             `json:"is_archived,omitempty"`
+	StoppedUntil    *time.Time        `json:"stopped_until,omitempty"`
+	CreatedAt       *time.Time        `json:"created_at,omitempty"`
+	SignatureSince  *time.Time        `json:"signature_since,omitempty"`
 }
 
 type DishIngredient struct {
