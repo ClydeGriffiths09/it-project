@@ -34,7 +34,7 @@ func (r dishRequest) dish() entity.Dish {
 }
 
 func (r *nutritionRequest) nutrition() *entity.Nutrition {
-	if r == nil || r.IsManual == nil {
+	if r == nil {
 		return nil
 	}
 	return &entity.Nutrition{

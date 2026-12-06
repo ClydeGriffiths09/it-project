@@ -91,10 +91,6 @@ func dishFilter(c *gin.Context) (entity.DishFilter, bool) {
 	if !ok {
 		return entity.DishFilter{}, false
 	}
-	if !entity.IsValidPagination(page, limit) {
-		invalid(c)
-		return entity.DishFilter{}, false
-	}
 	filter := entity.DishFilter{Page: page, Limit: limit, Search: c.Query("search"), Sort: c.Query("sort")}
 	if value, exists := c.GetQuery("category_id"); exists {
 		id, err := strconv.ParseInt(value, 10, 64)

@@ -67,16 +67,12 @@ func (h *Handler) openPhoto(c *gin.Context, admin bool) {
 
 func readPhotoUpload(c *gin.Context) (photoUpload, bool) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, entity.MaxPhotoSize+(1<<20))
-	file, header, err := c.Request.FormFile("file")
+	file, _, err := c.Request.FormFile("file")
 	if err != nil {
 		invalid(c)
 		return photoUpload{}, false
 	}
 	defer file.Close()
-	if header.Size > entity.MaxPhotoSize {
-		invalid(c)
-		return photoUpload{}, false
-	}
 	data, err := io.ReadAll(io.LimitReader(file, entity.MaxPhotoSize+1))
 	if err != nil {
 		invalid(c)

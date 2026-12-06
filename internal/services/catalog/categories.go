@@ -30,9 +30,6 @@ func (s *Service) Categories(ctx context.Context, f entity.CategoryFilter) (enti
 }
 
 func (s *Service) Category(ctx context.Context, id int64) (entity.Category, error) {
-	if id <= 0 {
-		return entity.Category{}, fmt.Errorf("catalog.Category.validate: %w", errs.ErrInvalid)
-	}
 	item, err := s.repo.GetCategory(ctx, id)
 	if err != nil {
 		return entity.Category{}, fmt.Errorf("catalog.Category.get: %w", err)
@@ -52,9 +49,6 @@ func (s *Service) CreateCategory(ctx context.Context, in entity.CategoryInput) (
 }
 
 func (s *Service) UpdateCategory(ctx context.Context, id int64, in entity.CategoryInput) (entity.Category, error) {
-	if id <= 0 {
-		return entity.Category{}, fmt.Errorf("catalog.UpdateCategory.validate: %w", errs.ErrInvalid)
-	}
 	if err := validateCategory(&in, false); err != nil {
 		return entity.Category{}, fmt.Errorf("catalog.UpdateCategory.validate: %w", err)
 	}
@@ -66,9 +60,6 @@ func (s *Service) UpdateCategory(ctx context.Context, id int64, in entity.Catego
 }
 
 func (s *Service) DeleteCategory(ctx context.Context, id int64) error {
-	if id <= 0 {
-		return fmt.Errorf("catalog.DeleteCategory.validate: %w", errs.ErrInvalid)
-	}
 	if err := s.repo.DeleteCategory(ctx, id); err != nil {
 		return fmt.Errorf("catalog.DeleteCategory.delete: %w", err)
 	}

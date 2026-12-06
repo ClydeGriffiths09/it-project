@@ -21,9 +21,6 @@ func (s *Service) ListIngredients(ctx context.Context, f entity.IngredientFilter
 }
 
 func (s *Service) GetIngredient(ctx context.Context, id int64) (entity.Ingredient, error) {
-	if id <= 0 {
-		return entity.Ingredient{}, fmt.Errorf("ingredients.GetIngredient.validate: %w", errs.ErrInvalid)
-	}
 	item, err := s.repo.GetIngredient(ctx, id)
 	if err != nil {
 		return entity.Ingredient{}, fmt.Errorf("ingredients.GetIngredient.get: %w", err)
@@ -43,9 +40,6 @@ func (s *Service) CreateIngredient(ctx context.Context, in entity.IngredientInpu
 }
 
 func (s *Service) UpdateIngredient(ctx context.Context, id int64, in entity.IngredientInput) (entity.Ingredient, error) {
-	if id <= 0 {
-		return entity.Ingredient{}, fmt.Errorf("ingredients.UpdateIngredient.validate: %w", errs.ErrInvalid)
-	}
 	if err := validateIngredient(&in, false); err != nil {
 		return entity.Ingredient{}, fmt.Errorf("ingredients.UpdateIngredient.validate: %w", err)
 	}
@@ -57,9 +51,6 @@ func (s *Service) UpdateIngredient(ctx context.Context, id int64, in entity.Ingr
 }
 
 func (s *Service) DeleteIngredient(ctx context.Context, id int64) error {
-	if id <= 0 {
-		return fmt.Errorf("ingredients.DeleteIngredient.validate: %w", errs.ErrInvalid)
-	}
 	if err := s.repo.DeleteIngredient(ctx, id); err != nil {
 		return fmt.Errorf("ingredients.DeleteIngredient.delete: %w", err)
 	}

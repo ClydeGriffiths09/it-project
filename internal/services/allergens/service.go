@@ -21,9 +21,6 @@ func (s *Service) ListAllergens(ctx context.Context, f entity.AllergenFilter) (e
 }
 
 func (s *Service) GetAllergen(ctx context.Context, id int64) (entity.Allergen, error) {
-	if id <= 0 {
-		return entity.Allergen{}, fmt.Errorf("allergens.GetAllergen.validate: %w", errs.ErrInvalid)
-	}
 	item, err := s.repo.GetAllergen(ctx, id)
 	if err != nil {
 		return entity.Allergen{}, fmt.Errorf("allergens.GetAllergen.get: %w", err)
@@ -43,9 +40,6 @@ func (s *Service) CreateAllergen(ctx context.Context, in entity.AllergenInput) (
 }
 
 func (s *Service) UpdateAllergen(ctx context.Context, id int64, in entity.AllergenInput) (entity.Allergen, error) {
-	if id <= 0 {
-		return entity.Allergen{}, fmt.Errorf("allergens.UpdateAllergen.validate: %w", errs.ErrInvalid)
-	}
 	if err := validateAllergen(&in); err != nil {
 		return entity.Allergen{}, fmt.Errorf("allergens.UpdateAllergen.validate: %w", err)
 	}
@@ -57,9 +51,6 @@ func (s *Service) UpdateAllergen(ctx context.Context, id int64, in entity.Allerg
 }
 
 func (s *Service) DeleteAllergen(ctx context.Context, id int64) error {
-	if id <= 0 {
-		return fmt.Errorf("allergens.DeleteAllergen.validate: %w", errs.ErrInvalid)
-	}
 	if err := s.repo.DeleteAllergen(ctx, id); err != nil {
 		return fmt.Errorf("allergens.DeleteAllergen.delete: %w", err)
 	}
