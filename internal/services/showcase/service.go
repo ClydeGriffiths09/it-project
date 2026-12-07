@@ -24,20 +24,15 @@ func (s *Service) Home(ctx context.Context) (entity.Home, error) {
 	if err != nil {
 		return entity.Home{}, fmt.Errorf("showcase.Home.restaurant: %w", err)
 	}
-	var now time.Time
-	var dishes []entity.Dish
-	var selectedID int64
-	if err := s.repo.WithDishDayLock(ctx, func(ctx context.Context) error {
-		now = time.Now()
-		var err error
-		dishes, err = s.repo.ListDishes(ctx, 0, "")
-		if err != nil {
-			return fmt.Errorf("showcase.Home.dishes: %w", err)
-		}
-		dishes = slices.DeleteFunc(dishes, func(d entity.Dish) bool { return !dishrules.Visible(d, now) })
-		selectedID, err = s.selectDishDay(ctx, dishes, now)
-		return err
-	}); err != nil {
+
+	now := time.Now()
+	dishes, err := s.repo.ListDishes(ctx, 0, "")
+	if err != nil {
+		return entity.Home{}, fmt.Errorf("showcase.Home.dishes: %w", err)
+	}
+	dishes = slices.DeleteFunc(dishes, func(d entity.Dish) bool { return !dishrules.Visible(d, now) })
+	selectedID, err := s.selectDishDay(ctx, dishes, now)
+	if err != nil {
 		return entity.Home{}, fmt.Errorf("showcase.Home.selection: %w", err)
 	}
 
@@ -95,13 +90,18 @@ func (s *Service) selectDishDay(ctx context.Context, dishes []entity.Dish, now t
 	if err != nil {
 		return 0, fmt.Errorf("showcase.selectDishDay.current: %w", err)
 	}
-	stats, err := s.repo.ListDishViewStats(ctx, start, now)
-	if err != nil {
-		return 0, fmt.Errorf("showcase.selectDishDay.views: %w", err)
-	}
 	visible := make(map[int64]bool, len(dishes))
 	for _, d := range dishes {
 		visible[d.ID] = true
+	}
+
+	currentID := visibleDishDayID(current, start, visible)
+	if currentID != 0 && now.Before(current.SelectedAt.Add(time.Hour)) {
+		return currentID, nil
+	}
+	stats, err := s.repo.ListDishViewStats(ctx, start, now)
+	if err != nil {
+		return 0, fmt.Errorf("showcase.selectDishDay.views: %w", err)
 	}
 	var first time.Time
 	var best entity.DishViewStats
@@ -113,22 +113,63 @@ func (s *Service) selectDishDay(ctx context.Context, dishes []entity.Dish, now t
 			best = row
 		}
 	}
-	if first.IsZero() || now.Before(first.Add(time.Hour)) || best.DishID == 0 {
-		if current != nil {
-			if err := s.repo.DeleteDishDay(ctx); err != nil {
-				return 0, fmt.Errorf("showcase.selectDishDay.clear: %w", err)
-			}
+	candidate := best.DishID
+	if first.IsZero() || now.Before(first.Add(time.Hour)) {
+		candidate = 0
+	}
+	if candidate == currentID && (candidate != 0 || current == nil) {
+		return currentID, nil
+	}
+
+	selectedID := currentID
+	locked, err := s.repo.TryDishDayLock(ctx, func(ctx context.Context) error {
+		latest, err := s.repo.GetDishDay(ctx)
+		if err != nil {
+			return fmt.Errorf("showcase.selectDishDay.latest: %w", err)
 		}
-		return 0, nil
+		selectedID = visibleDishDayID(latest, start, visible)
+		if latest != nil && latest.SelectedAt.After(now) {
+			return nil
+		}
+		if selectedID != 0 && (now.Before(latest.SelectedAt.Add(time.Hour)) || selectedID == candidate) {
+			return nil
+		}
+		if candidate == 0 {
+			selectedID = 0
+			if latest != nil {
+				if err := s.repo.DeleteDishDay(ctx); err != nil {
+					return fmt.Errorf("showcase.selectDishDay.clear: %w", err)
+				}
+			}
+			return nil
+		}
+		saved, err := s.repo.UpsertDishDay(ctx, entity.DishDaySelection{DishID: candidate, SelectedAt: now})
+		if err != nil {
+			return fmt.Errorf("showcase.selectDishDay.save: %w", err)
+		}
+		if saved {
+			selectedID = candidate
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
 	}
-	if current != nil && !current.SelectedAt.Before(start) && visible[current.DishID] &&
-		(now.Before(current.SelectedAt.Add(time.Hour)) || current.DishID == best.DishID) {
-		return current.DishID, nil
+	if !locked {
+		latest, err := s.repo.GetDishDay(ctx)
+		if err != nil {
+			return 0, fmt.Errorf("showcase.selectDishDay.latest: %w", err)
+		}
+		return visibleDishDayID(latest, start, visible), nil
 	}
-	if err := s.repo.UpsertDishDay(ctx, entity.DishDaySelection{DishID: best.DishID, SelectedAt: now}); err != nil {
-		return 0, fmt.Errorf("showcase.selectDishDay.save: %w", err)
+	return selectedID, nil
+}
+
+func visibleDishDayID(selection *entity.DishDaySelection, start time.Time, visible map[int64]bool) int64 {
+	if selection == nil || selection.SelectedAt.Before(start) || !visible[selection.DishID] {
+		return 0
 	}
-	return best.DishID, nil
+	return selection.DishID
 }
 
 func monthsBefore(now time.Time, months int) time.Time {

@@ -16,6 +16,7 @@ type testRepository struct {
 	stats       []entity.DishViewStats
 	saved       *entity.DishDaySelection
 	cleared     bool
+	lockBusy    bool
 	from, until time.Time
 }
 
@@ -31,8 +32,11 @@ func (r *testRepository) LoadDishPromotions(context.Context, []entity.Dish) erro
 
 func (r *testRepository) LoadDishRelations(context.Context, []entity.Dish, bool) error { return nil }
 
-func (r *testRepository) WithDishDayLock(ctx context.Context, action func(context.Context) error) error {
-	return action(ctx)
+func (r *testRepository) TryDishDayLock(ctx context.Context, action func(context.Context) error) (bool, error) {
+	if r.lockBusy {
+		return false, nil
+	}
+	return true, action(ctx)
 }
 
 func (r *testRepository) GetDishDay(context.Context) (*entity.DishDaySelection, error) {
@@ -44,9 +48,9 @@ func (r *testRepository) ListDishViewStats(_ context.Context, from, until time.T
 	return r.stats, nil
 }
 
-func (r *testRepository) UpsertDishDay(_ context.Context, selection entity.DishDaySelection) error {
+func (r *testRepository) UpsertDishDay(_ context.Context, selection entity.DishDaySelection) (bool, error) {
 	r.saved = &selection
-	return nil
+	return true, nil
 }
 
 func (r *testRepository) DeleteDishDay(context.Context) error {
@@ -69,17 +73,19 @@ func TestSelectDishDay(t *testing.T) {
 	visible := []entity.Dish{{ID: 1}, {ID: 2}}
 
 	for _, tc := range []struct {
-		name        string
-		current     *entity.DishDaySelection
-		stats       []entity.DishViewStats
-		want        int64
-		save, clear bool
+		name                string
+		current             *entity.DishDaySelection
+		stats               []entity.DishViewStats
+		want                int64
+		save, clear         bool
+		skipStats, lockBusy bool
 	}{
 		{name: "no views"},
 		{name: "wait an hour before first selection", stats: []entity.DishViewStats{views(1, 1, 1, -time.Hour+time.Second, -time.Hour+time.Second)}},
 		{name: "select at exact hour", stats: []entity.DishViewStats{views(1, 1, 1, -time.Hour, -time.Hour)}, want: 1, save: true},
 		{name: "exclude stopped leader", stats: []entity.DishViewStats{first, leader, stopped}, want: 2, save: true},
-		{name: "keep selected dish for an hour", current: previous(1, now.Add(-time.Hour+time.Second)), stats: []entity.DishViewStats{first, leader}, want: 1},
+		{name: "keep selected dish for an hour", current: previous(1, now.Add(-time.Hour+time.Second)), stats: []entity.DishViewStats{first, leader}, want: 1, skipStats: true},
+		{name: "use current while another request updates", current: previous(1, now.Add(-time.Hour)), stats: []entity.DishViewStats{first, leader}, want: 1, lockBusy: true},
 		{name: "replace after one hour", current: previous(1, now.Add(-time.Hour)), stats: []entity.DishViewStats{first, leader}, want: 2, save: true},
 		{name: "keep timestamp when leader is unchanged", current: previous(2, now.Add(-2*time.Hour)), stats: []entity.DishViewStats{first, leader}, want: 2},
 		{name: "replace hidden current dish immediately", current: previous(3, now.Add(-time.Minute)), stats: []entity.DishViewStats{first, leader, stopped}, want: 2, save: true},
@@ -88,12 +94,12 @@ func TestSelectDishDay(t *testing.T) {
 		{name: "last event id breaks equal timestamps", stats: []entity.DishViewStats{first, views(2, 4, 10, -2*time.Hour, -15*time.Minute)}, want: 2, save: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := &testRepository{current: tc.current, stats: tc.stats}
+			repo := &testRepository{current: tc.current, stats: tc.stats, lockBusy: tc.lockBusy}
 			got, err := New(repo).selectDishDay(t.Context(), visible, now)
 			if err != nil || got != tc.want {
 				t.Fatalf("dish of day = %d, err = %v, want %d", got, err, tc.want)
 			}
-			if !repo.from.Equal(start) || !repo.until.Equal(now) {
+			if tc.skipStats && !repo.from.IsZero() || !tc.skipStats && (!repo.from.Equal(start) || !repo.until.Equal(now)) {
 				t.Fatalf("view interval = %v to %v, want %v to %v", repo.from, repo.until, start, now)
 			}
 			if (repo.saved != nil) != tc.save || repo.cleared != tc.clear {

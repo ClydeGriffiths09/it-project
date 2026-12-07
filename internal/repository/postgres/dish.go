@@ -6,8 +6,10 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/lib/pq"
 
 	"project/internal/domain/entity"
+	"project/internal/domain/errs"
 )
 
 func (r *PostgresRepository) ListDishes(ctx context.Context, categoryID int64, search string) ([]entity.Dish, error) {
@@ -19,7 +21,7 @@ func (r *PostgresRepository) ListDishes(ctx context.Context, categoryID int64, s
     AND ($2 = '' OR name ILIKE '%' || $2 || '%')
   ORDER BY id`
 	var rows []dishRow
-	if err := sqlx.SelectContext(ctx, r.dishDB(ctx), &rows, query, categoryID, search); err != nil {
+	if err := sqlx.SelectContext(ctx, r.db, &rows, query, categoryID, search); err != nil {
 		return nil, fmt.Errorf("postgres.ListDishes.select: %w", err)
 	}
 	return convertSlice(rows, dishRow.toEntity), nil
@@ -46,7 +48,7 @@ func (r *PostgresRepository) CreateDish(ctx context.Context, adminID int64, d en
 		return id, err
 	})
 	if err != nil {
-		return 0, fmt.Errorf("postgres.CreateDish.write: %w", err)
+		return 0, fmt.Errorf("postgres.CreateDish.write: %w", writeError(err, errs.ErrInvalid))
 	}
 	return id, nil
 }
@@ -66,7 +68,7 @@ func (r *PostgresRepository) UpdateDish(ctx context.Context, adminID, id int64, 
 		return result, notFound(err)
 	})
 	if err != nil {
-		return 0, fmt.Errorf("postgres.UpdateDish.write: %w", err)
+		return 0, fmt.Errorf("postgres.UpdateDish.write: %w", writeError(err, errs.ErrInvalid))
 	}
 	return result, nil
 }
@@ -131,10 +133,10 @@ func (r *PostgresRepository) UpdateDishAvailability(ctx context.Context, adminID
       stopped_until = CASE WHEN $2 IS NULL THEN $3 ELSE stopped_until END
   WHERE id = $1 RETURNING id`
 	if err := tx.GetContext(ctx, &id, query, id, archived, stoppedUntil); err != nil {
-		return fmt.Errorf("postgres.UpdateDishAvailability.update: %w", notFound(err))
+		return fmt.Errorf("postgres.UpdateDishAvailability.update: %w", writeError(notFound(err), errs.ErrInvalid))
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("postgres.UpdateDishAvailability.commit: %w", err)
+		return fmt.Errorf("postgres.UpdateDishAvailability.commit: %w", writeError(err, errs.ErrInvalid))
 	}
 	return nil
 }
@@ -147,17 +149,31 @@ func (r *PostgresRepository) DeleteDish(ctx context.Context, adminID, id int64) 
 	defer tx.Rollback()
 	var found int64
 	if err = tx.GetContext(ctx, &found, `SELECT id FROM dishes WHERE id=$1 FOR UPDATE`, id); err != nil {
-		return nil, fmt.Errorf("postgres.DeleteDish.lock: %w", notFound(err))
+		return nil, fmt.Errorf("postgres.DeleteDish.lock: %w", writeError(notFound(err), errs.ErrConflict))
 	}
 	keys := []string{}
 	if err = tx.SelectContext(ctx, &keys, `SELECT object_key FROM dish_photos WHERE dish_id=$1`, id); err != nil {
 		return nil, fmt.Errorf("postgres.DeleteDish.photos: %w", err)
 	}
+	var promotionIDs []int64
+	if err = tx.SelectContext(ctx, &promotionIDs, `
+  SELECT p.id FROM promotions p JOIN promotion_dishes pd ON pd.promotion_id = p.id
+  WHERE pd.dish_id = $1 ORDER BY p.id FOR UPDATE OF p`, id); err != nil {
+		return nil, fmt.Errorf("postgres.DeleteDish.lockPromotions: %w", writeError(err, errs.ErrConflict))
+	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM dishes WHERE id=$1`, id); err != nil {
-		return nil, fmt.Errorf("postgres.DeleteDish.delete: %w", err)
+		return nil, fmt.Errorf("postgres.DeleteDish.delete: %w", writeError(err, errs.ErrConflict))
+	}
+	if len(promotionIDs) > 0 {
+		if _, err = tx.ExecContext(ctx, `
+  UPDATE promotions p SET is_enabled = false
+  WHERE p.id = ANY($1) AND p.is_enabled AND NOT p.applies_to_all
+    AND NOT EXISTS (SELECT 1 FROM promotion_dishes pd WHERE pd.promotion_id = p.id)`, pq.Array(promotionIDs)); err != nil {
+			return nil, fmt.Errorf("postgres.DeleteDish.disableEmptyPromotions: %w", writeError(err, errs.ErrConflict))
+		}
 	}
 	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("postgres.DeleteDish.commit: %w", err)
+		return nil, fmt.Errorf("postgres.DeleteDish.commit: %w", writeError(err, errs.ErrConflict))
 	}
 	return keys, nil
 }

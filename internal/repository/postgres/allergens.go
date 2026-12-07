@@ -59,7 +59,7 @@ func (r *PostgresRepository) CreateAllergen(ctx context.Context, in entity.Aller
 		return sqlx.GetContext(ctx, tx, &item, query, in.Name)
 	})
 	if err != nil {
-		return entity.Allergen{}, fmt.Errorf("postgres.CreateAllergen.insert: %w", err)
+		return entity.Allergen{}, fmt.Errorf("postgres.CreateAllergen.insert: %w", writeError(err, errs.ErrInvalid))
 	}
 	return item.toEntity(), nil
 }
@@ -76,7 +76,7 @@ func (r *PostgresRepository) UpdateAllergen(ctx context.Context, id int64, in en
 		return sqlx.GetContext(ctx, tx, &item, query, id, in.Name)
 	})
 	if err != nil {
-		return entity.Allergen{}, fmt.Errorf("postgres.UpdateAllergen.update: %w", notFound(err))
+		return entity.Allergen{}, fmt.Errorf("postgres.UpdateAllergen.update: %w", writeError(notFound(err), errs.ErrInvalid))
 	}
 	return item.toEntity(), nil
 }
@@ -87,7 +87,7 @@ func (r *PostgresRepository) DeleteAllergen(ctx context.Context, id int64) error
 		return tx.QueryRowxContext(ctx, query, id).Scan(&id)
 	})
 	if err != nil {
-		return fmt.Errorf("postgres.DeleteAllergen.delete: %w", notFound(err))
+		return fmt.Errorf("postgres.DeleteAllergen.delete: %w", writeError(notFound(err), errs.ErrAllergenInUse))
 	}
 	return nil
 }

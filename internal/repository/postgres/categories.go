@@ -61,7 +61,7 @@ func (r *PostgresRepository) CreateCategory(ctx context.Context, in entity.Categ
 	err := r.db.GetContext(ctx, &c, query, in.Name, in.Position)
 
 	if err != nil {
-		return entity.Category{}, fmt.Errorf("postgres.CreateCategory.insert: %w", err)
+		return entity.Category{}, fmt.Errorf("postgres.CreateCategory.insert: %w", writeError(err, errs.ErrInvalid))
 	}
 	return c.toEntity(), nil
 }
@@ -80,7 +80,7 @@ func (r *PostgresRepository) UpdateCategory(ctx context.Context, id int64, in en
 	err := r.db.GetContext(ctx, &c, query, id, in.Name, in.Position)
 
 	if err != nil {
-		return entity.Category{}, fmt.Errorf("postgres.UpdateCategory.update: %w", notFound(err))
+		return entity.Category{}, fmt.Errorf("postgres.UpdateCategory.update: %w", writeError(notFound(err), errs.ErrInvalid))
 	}
 	return c.toEntity(), nil
 }
@@ -89,7 +89,7 @@ func (r *PostgresRepository) DeleteCategory(ctx context.Context, id int64) error
 	const query = `DELETE FROM categories WHERE id = $1 RETURNING id`
 	err := r.db.QueryRowxContext(ctx, query, id).Scan(&id)
 	if err != nil {
-		return fmt.Errorf("postgres.DeleteCategory.delete: %w", notFound(err))
+		return fmt.Errorf("postgres.DeleteCategory.delete: %w", writeError(notFound(err), errs.ErrCategoryInUse))
 	}
 	return nil
 }

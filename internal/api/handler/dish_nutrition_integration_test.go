@@ -31,7 +31,7 @@ import (
 func TestDishNutritionIntegration(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
-		t.Skip("TEST_DATABASE_URL is not set; apply migrations through 008")
+		t.Skip("TEST_DATABASE_URL is not set; apply all migrations")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
@@ -41,6 +41,7 @@ func TestDishNutritionIntegration(t *testing.T) {
 	}
 	defer db.Close()
 	prefix := fmt.Sprintf("test_nutrition_%d_", time.Now().UnixNano())
+	var id int64
 	const password = "nutrition-test-only-password"
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
 	if err != nil {
@@ -61,6 +62,10 @@ func TestDishNutritionIntegration(t *testing.T) {
 		defer tx.Rollback()
 		if _, err = tx.ExecContext(cleanup, `SELECT set_config('app.current_admin_id',$1,true)`, fmt.Sprint(actor)); err != nil {
 			t.Errorf("cleanup actor: %v", err)
+			return
+		}
+		if _, err = tx.ExecContext(cleanup, `DELETE FROM dish_views WHERE dish_id=$1`, id); err != nil {
+			t.Errorf("view cleanup: %v", err)
 			return
 		}
 		for _, q := range []string{`DELETE FROM dishes WHERE strpos(name,$1)=1`, `DELETE FROM ingredients WHERE strpos(name,$1)=1`, `DELETE FROM categories WHERE strpos(name,$1)=1`} {
@@ -141,7 +146,7 @@ func TestDishNutritionIntegration(t *testing.T) {
 	dishBody := func(suffix, extra string) string {
 		return fmt.Sprintf(`{"category_id":%d,"name":%q,"portion_weight":2,"price":100%s}`, category, prefix+suffix, extra)
 	}
-	id := create("dishes", dishBody("dish", ""))
+	id = create("dishes", dishBody("dish", ""))
 	path := fmt.Sprintf("%s/dishes/%d", base, id)
 	public := fmt.Sprintf("/api/v1/dishes/%d", id)
 	read := func(path string, auth bool) dishResponse {
@@ -216,7 +221,7 @@ func TestDishNutritionIntegration(t *testing.T) {
 	for _, body := range []string{`null`, `{}`, `{"is_manual":null}`, `{"is_manual":true}`, `{"is_manual":true,"calories":1,"protein":2,"fat":3}`, `{"is_manual":true,"calories":null,"protein":2,"fat":3,"carbohydrates":4}`, `{"is_manual":true,"calories":-1,"protein":2,"fat":3,"carbohydrates":4}`, `{"is_manual":true,"calories":0.001,"protein":2,"fat":3,"carbohydrates":4}`, `{"is_manual":true,"calories":100000000,"protein":2,"fat":3,"carbohydrates":4}`, `{"is_manual":false,"calories":0}`, `{"is_manual":false,"unknown":0}`} {
 		request("PATCH", path, `{"price":999,"nutrition":`+body+`}`, 400, true)
 	}
-	request("PATCH", path, fmt.Sprintf(`{"price":999,"ingredients":[{"ingredient_id":%d,"weight":1}],"nutrition":{"is_manual":false}}`, int64(9223372036854775807)), 500, true)
+	request("PATCH", path, fmt.Sprintf(`{"price":999,"ingredients":[{"ingredient_id":%d,"weight":1}],"nutrition":{"is_manual":false}}`, int64(9223372036854775807)), 400, true)
 
 	price := 999.0
 	negative := -1.0

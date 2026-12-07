@@ -145,8 +145,8 @@ func TestAllergenAdminIntegration(t *testing.T) {
 	if got != first {
 		t.Fatalf("unexpected allergen: %+v", got)
 	}
-	checkError(request(http.MethodPost, base, fmt.Sprintf(`{"name":%q}`, first.Name), http.StatusInternalServerError, true), "internal_error")
-	checkError(request(http.MethodPatch, path, fmt.Sprintf(`{"name":%q}`, second.Name), http.StatusInternalServerError, true), "internal_error")
+	checkError(request(http.MethodPost, base, fmt.Sprintf(`{"name":%q}`, first.Name), http.StatusConflict, true), "conflict")
+	checkError(request(http.MethodPatch, path, fmt.Sprintf(`{"name":%q}`, second.Name), http.StatusConflict, true), "conflict")
 	first.Name = prefix + "B"
 	decode(request(http.MethodPatch, path, fmt.Sprintf(`{"name":%q}`, first.Name), http.StatusOK, true), &got)
 	if got != first {
@@ -200,7 +200,7 @@ func TestAllergenAdminIntegration(t *testing.T) {
 	`, ingredientID, first.ID); err != nil {
 		t.Fatal(err)
 	}
-	checkError(request(http.MethodDelete, path, "", http.StatusInternalServerError, true), "internal_error")
+	checkError(request(http.MethodDelete, path, "", http.StatusConflict, true), "allergen_in_use")
 	var exists bool
 	if err := db.GetContext(ctx, &exists, `
 		SELECT EXISTS (

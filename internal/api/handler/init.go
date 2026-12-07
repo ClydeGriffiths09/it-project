@@ -66,7 +66,7 @@ func (h *Handler) InitRouters() *gin.Engine {
 
 	admin.POST("/dishes/:id/photos", h.uploadDishPhoto)
 	admin.GET("/info", h.info)
-	admin.PUT("/info", h.saveRestaurant)
+	admin.PATCH("/info", h.saveRestaurant)
 	admin.POST("/info/:id/photos", h.uploadRestaurantPhoto)
 	admin.GET("/photos/:kind/:id", h.getPhoto)
 	admin.DELETE("/photos/:kind/:id", h.deletePhoto)

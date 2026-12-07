@@ -7,6 +7,14 @@ ALTER TABLE dish_nutrition
     ADD COLUMN IF NOT EXISTS fat numeric(10,2),
     ADD COLUMN IF NOT EXISTS carbohydrates numeric(10,2);
 
+UPDATE dish_nutrition dn
+SET calories = m.calories,
+    protein = m.protein,
+    fat = m.fat,
+    carbohydrates = m.carbohydrates
+FROM dish_nutrition_manual m
+WHERE m.dish_id = dn.dish_id;
+
 ALTER TABLE dish_nutrition ADD CONSTRAINT dish_nutrition_values_check CHECK (
     (NOT is_manual AND calories IS NULL AND protein IS NULL AND fat IS NULL AND carbohydrates IS NULL)
     OR

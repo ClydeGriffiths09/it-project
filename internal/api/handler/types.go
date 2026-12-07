@@ -179,9 +179,9 @@ type promotionResponse struct {
 }
 
 type restaurantRequest struct {
-	Name        string                `json:"name"`
-	Description string                `json:"description"`
-	Address     string                `json:"address"`
+	Name        *string               `json:"name"`
+	Description *string               `json:"description"`
+	Address     *string               `json:"address"`
 	Contacts    []contactRequest      `json:"contacts"`
 	WorkingTime []workingHoursRequest `json:"working_time"`
 }

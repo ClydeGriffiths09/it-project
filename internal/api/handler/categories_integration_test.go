@@ -135,9 +135,9 @@ func TestCategoryAdminIntegration(t *testing.T) {
 	})
 
 	t.Run("duplicate_name", func(t *testing.T) {
-		w := request(t, http.MethodPost, base, fmt.Sprintf(`{"name":%q}`, name), 500)
+		w := request(t, http.MethodPost, base, fmt.Sprintf(`{"name":%q}`, name), 409)
 
-		checkError(t, w, "internal_error")
+		checkError(t, w, "conflict")
 	})
 
 	t.Run("update_name", func(t *testing.T) {
@@ -263,8 +263,8 @@ func TestCategoryAdminIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		w := request(t, http.MethodDelete, path, "", 500)
-		checkError(t, w, "internal_error")
+		w := request(t, http.MethodDelete, path, "", 409)
+		checkError(t, w, "category_in_use")
 
 		var categoryExists, dishExists bool
 

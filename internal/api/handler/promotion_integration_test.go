@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"project/internal/config"
 	"project/internal/repository/postgres"
 	"project/internal/services/catalog"
+	"project/internal/services/media"
 	"project/internal/services/menu"
 	"project/internal/services/promotions"
 	"slices"
@@ -58,8 +60,12 @@ func TestPromotionAdminIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, file := range []string{"001_initial.up.sql", "002_restaurant_contacts.up.sql", "003_normalize_nutrition.up.sql", "004_schema_improvements.up.sql", "005_simplify_nutrition.up.sql", "006_dish_views.up.sql", "007_create_triggers.up.sql", "008_complete_dish_nutrition.up.sql"} {
-		data, err := os.ReadFile("../../migrations/" + file)
+	files, err := filepath.Glob("../../migrations/*.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		data, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +83,7 @@ func TestPromotionAdminIntegration(t *testing.T) {
 	}
 	gin.SetMode(gin.TestMode)
 	repo := postgres.NewRepository(db)
-	router := New(Dependencies{Admin: catalogTestAdmin{id: actor}, Promotions: promotions.New(repo), Dishes: catalog.New(repo), Menu: menu.New(repo, slog.Default())}, config.AdminConfig{}, slog.Default()).InitRouters()
+	router := New(Dependencies{Admin: catalogTestAdmin{id: actor}, Promotions: promotions.New(repo), Dishes: catalog.New(repo), Menu: menu.New(repo, slog.Default()), Media: media.New(repo, &catalogTestPhotoStorage{}, slog.Default())}, config.AdminConfig{}, slog.Default()).InitRouters()
 	request := func(method, path, body string, authorized bool, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -209,12 +215,12 @@ func TestPromotionAdminIntegration(t *testing.T) {
 		return n
 	}
 	count := auditCount()
-	update(p.ID, active("Rollback", 40, true, false, []int64{d1, 999999999}), 500)
+	update(p.ID, active("Rollback", 40, true, false, []int64{d1, 999999999}), 400)
 	got := get(p.ID)
 	if got.Name != "Selected" || got.DiscountPercent != 25 || got.AppliesToAll || !slices.Equal(got.DishIDs, []int64{d2}) || auditCount() != count {
 		t.Fatalf("rollback %+v", got)
 	}
-	request("POST", base, active("Rollback create", 20, true, false, []int64{999999999}), true, 500)
+	request("POST", base, active("Rollback create", 20, true, false, []int64{999999999}), true, 400)
 	var failed int
 	if err := db.Get(&failed, `SELECT count(*) FROM promotions WHERE name='Rollback create'`); err != nil || failed != 0 || auditCount() != count {
 		t.Fatalf("create rollback count=%d err=%v", failed, err)
@@ -229,9 +235,21 @@ func TestPromotionAdminIntegration(t *testing.T) {
 	if len(menuPage.Items) != 3 || menuPage.Items[0].FinalPrice != 90 || menuPage.Items[2].FinalPrice != 135 {
 		t.Fatalf("menu order %+v", menuPage)
 	}
+	onlyFirst := create(active("Only first", 10, true, false, []int64{d1}))
+	both := create(active("Both", 10, true, false, []int64{d1, d3}))
+	request("DELETE", fmt.Sprintf("%s/%d", adminDishes, d1), "", true, 204)
+	if got := get(onlyFirst.ID); got.IsEnabled || len(got.DishIDs) != 0 {
+		t.Fatalf("promotion without dishes remains active: %+v", got)
+	}
+	if got := get(both.ID); !got.IsEnabled || !slices.Equal(got.DishIDs, []int64{d3}) {
+		t.Fatalf("promotion with a remaining dish changed incorrectly: %+v", got)
+	}
+	if got := get(all.ID); !got.IsEnabled || !got.AppliesToAll {
+		t.Fatalf("global promotion changed: %+v", got)
+	}
 	update(p.ID, active("Selected", 25, false, false, []int64{d2}), 200)
 	checkPrice(d2, 180, all.ID)
-	for _, id := range []int64{p.ID, all.ID, disabled.ID, future.ID, expired.ID} {
+	for _, id := range []int64{p.ID, all.ID, disabled.ID, future.ID, expired.ID, onlyFirst.ID, both.ID} {
 		request("DELETE", path(id), "", true, 204)
 		request("GET", path(id), "", true, 404)
 	}

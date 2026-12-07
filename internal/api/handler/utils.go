@@ -28,6 +28,14 @@ func (h *Handler) respondStatus(c *gin.Context, status int, value any, err error
 		invalid(c)
 	case errors.Is(err, errs.ErrUnauthorized):
 		unauthorized(c)
+	case errors.Is(err, errs.ErrCategoryInUse):
+		errorResponse(c, http.StatusConflict, "category_in_use", "Category is used by dishes")
+	case errors.Is(err, errs.ErrAllergenInUse):
+		errorResponse(c, http.StatusConflict, "allergen_in_use", "Allergen is used by ingredients")
+	case errors.Is(err, errs.ErrIngredientInUse):
+		errorResponse(c, http.StatusConflict, "ingredient_in_use", "Ingredient is used by dishes")
+	case errors.Is(err, errs.ErrConflict):
+		errorResponse(c, http.StatusConflict, "conflict", "Request conflicts with existing data")
 	case errors.Is(err, errs.ErrNotFound):
 		errorResponse(c, http.StatusNotFound, "not_found", "Resource not found")
 	default:

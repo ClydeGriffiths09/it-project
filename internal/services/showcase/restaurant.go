@@ -22,10 +22,20 @@ func (s *Service) SaveRestaurant(ctx context.Context, in entity.RestaurantInput)
 }
 
 func validateRestaurant(in *entity.RestaurantInput) error {
-	in.Name = strings.TrimSpace(in.Name)
-	in.Address = strings.TrimSpace(in.Address)
-	if in.Name == "" || in.Address == "" || in.Contacts == nil || in.WorkingTime == nil ||
-		strings.ContainsRune(in.Name, 0) || strings.ContainsRune(in.Address, 0) || strings.ContainsRune(in.Description, 0) {
+	for _, field := range []*string{in.Name, in.Address} {
+		if field != nil && (strings.TrimSpace(*field) == "" || strings.ContainsRune(*field, 0)) {
+			return errs.ErrInvalid
+		}
+	}
+	if in.Name != nil {
+		name := strings.TrimSpace(*in.Name)
+		in.Name = &name
+	}
+	if in.Address != nil {
+		address := strings.TrimSpace(*in.Address)
+		in.Address = &address
+	}
+	if in.Description != nil && strings.ContainsRune(*in.Description, 0) {
 		return errs.ErrInvalid
 	}
 	for i := range in.Contacts {

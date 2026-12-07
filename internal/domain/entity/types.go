@@ -168,9 +168,9 @@ type Restaurant struct {
 }
 
 type RestaurantInput struct {
-	Name        string
-	Description string
-	Address     string
+	Name        *string
+	Description *string
+	Address     *string
 	Contacts    []ContactInput
 	WorkingTime []WorkingHours
 }

@@ -71,6 +71,7 @@ func TestCatalogAdminIntegration(t *testing.T) {
 	}
 	defer db.Close()
 	prefix := fmt.Sprintf("test_catalog_%d_", time.Now().UnixNano())
+	var dishResult struct{ ID int64 }
 	const password = "catalog-test-only-password"
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
 	if err != nil {
@@ -91,6 +92,10 @@ func TestCatalogAdminIntegration(t *testing.T) {
 		defer tx.Rollback()
 		if _, err = tx.ExecContext(cleanup, `SELECT set_config('app.current_admin_id',$1,true)`, fmt.Sprint(actor)); err != nil {
 			t.Errorf("cleanup actor: %v", err)
+			return
+		}
+		if _, err = tx.ExecContext(cleanup, `DELETE FROM dish_views WHERE dish_id=$1`, dishResult.ID); err != nil {
+			t.Errorf("view cleanup: %v", err)
 			return
 		}
 		for _, q := range []string{`DELETE FROM dishes WHERE strpos(name,$1)=1`, `DELETE FROM ingredients WHERE strpos(name,$1)=1`, `DELETE FROM allergens WHERE strpos(name,$1)=1`, `DELETE FROM categories WHERE strpos(name,$1)=1`} {
@@ -199,7 +204,7 @@ func TestCatalogAdminIntegration(t *testing.T) {
 
 	var secondCategory categoryResponse
 	decode(request("POST", base+"/categories", fmt.Sprintf(`{"name":%q}`, prefix+"Other"), 201, true), &secondCategory)
-	checkCode(request("PATCH", pathID("categories", category.ID), fmt.Sprintf(`{"name":%q}`, secondCategory.Name), 500, true), "internal_error")
+	checkCode(request("PATCH", pathID("categories", category.ID), fmt.Sprintf(`{"name":%q}`, secondCategory.Name), 409, true), "conflict")
 	var cp categoryPageResponse
 	decode(request("GET", base+"/categories?search="+prefix+"&sort=position&page=1&limit=2", "", 200, true), &cp)
 	if len(cp.Items) != 2 || cp.Items[0].ID != category.ID || cp.Items[1].ID != secondCategory.ID {
@@ -255,8 +260,8 @@ func TestCatalogAdminIntegration(t *testing.T) {
 		}
 	}
 	checkLinks(readIngredient(), a.ID, b.ID)
-	checkCode(request("POST", base+"/ingredients", createIngredientBody(i.Name, 100, ""), 500, true), "internal_error")
-	checkCode(request("PATCH", ip, fmt.Sprintf(`{"name":%q}`, j.Name), 500, true), "internal_error")
+	checkCode(request("POST", base+"/ingredients", createIngredientBody(i.Name, 100, ""), 409, true), "conflict")
+	checkCode(request("PATCH", ip, fmt.Sprintf(`{"name":%q}`, j.Name), 409, true), "conflict")
 	for _, body := range []string{`{}`, `{"calories":-1}`, `{"fat":0.001}`, `{"protein":100000000}`, `{"allergen_ids":null}`, `{"name":null}`, `{"allergen_ids":[0]}`, fmt.Sprintf(`{"allergen_ids":[%d,%d]}`, a.ID, a.ID)} {
 		request("PATCH", ip, body, 400, true)
 	}
@@ -307,8 +312,8 @@ func TestCatalogAdminIntegration(t *testing.T) {
 		return n
 	}
 	count := auditCount()
-	checkCode(request("PATCH", ip, fmt.Sprintf(`{"calories":999,"allergen_ids":[%d]}`, absent), 500, true), "internal_error")
-	checkCode(request("POST", base+"/ingredients", createIngredientBody(prefix+"Bad", 123, fmt.Sprintf(`,"allergen_ids":[%d]`, absent)), 500, true), "internal_error")
+	checkCode(request("PATCH", ip, fmt.Sprintf(`{"calories":999,"allergen_ids":[%d]}`, absent), 400, true), "invalid_request")
+	checkCode(request("POST", base+"/ingredients", createIngredientBody(prefix+"Bad", 123, fmt.Sprintf(`,"allergen_ids":[%d]`, absent)), 400, true), "invalid_request")
 	if readIngredient().Calories != 100 || auditCount() != count {
 		t.Fatal("failed operation changed ingredient or audit")
 	}
@@ -322,9 +327,6 @@ func TestCatalogAdminIntegration(t *testing.T) {
 	}
 	checkLinks(readIngredient(), a.ID, b.ID)
 	t.Log("dish composition, auto nutrition and deduplicated allergens")
-	var dishResult struct {
-		ID int64 `json:"id"`
-	}
 	body := fmt.Sprintf(`{"category_id":%d,"name":%q,"portion_weight":200,"price":300,"ingredients":[{"ingredient_id":%d,"weight":100},{"ingredient_id":%d,"weight":100}]}`, category.ID, prefix+"Dish", i.ID, j.ID)
 	decode(request("POST", base+"/dishes", body, 201, true), &dishResult)
 	dp := pathID("dishes", dishResult.ID)
@@ -365,9 +367,9 @@ func TestCatalogAdminIntegration(t *testing.T) {
 	if !foundName {
 		t.Fatal("ingredient name not reflected in public dish")
 	}
-	checkCode(request("DELETE", ip, "", 500, true), "internal_error")
-	checkCode(request("DELETE", pathID("allergens", a.ID), "", 500, true), "internal_error")
-	checkCode(request("DELETE", pathID("categories", category.ID), "", 500, true), "internal_error")
+	checkCode(request("DELETE", ip, "", 409, true), "ingredient_in_use")
+	checkCode(request("DELETE", pathID("allergens", a.ID), "", 409, true), "allergen_in_use")
+	checkCode(request("DELETE", pathID("categories", category.ID), "", 409, true), "category_in_use")
 	request("PATCH", ip, fmt.Sprintf(`{"calories":200,"protein":15,"fat":7,"carbohydrates":25,"allergen_ids":[%d]}`, b.ID), 200, true)
 	checkLinks(readIngredient(), b.ID)
 	checkDish(publicPath, false, 250, 25, 12, 45, 2, a.ID, b.ID)
@@ -388,7 +390,7 @@ func TestCatalogAdminIntegration(t *testing.T) {
 	checkDish(dp, true, 150, 17.5, 8.5, 32.5, 2, a.ID)
 	request("PATCH", dp, fmt.Sprintf(`{"ingredients":[{"ingredient_id":%d,"weight":50}]}`, i.ID), 200, true)
 	count = auditCount()
-	checkCode(request("PATCH", dp, fmt.Sprintf(`{"price":999,"ingredients":[{"ingredient_id":%d,"weight":1}]}`, absent), 500, true), "internal_error")
+	checkCode(request("PATCH", dp, fmt.Sprintf(`{"price":999,"ingredients":[{"ingredient_id":%d,"weight":1}]}`, absent), 400, true), "invalid_request")
 	for _, body := range []string{`{"ingredients":null}`, fmt.Sprintf(`{"ingredients":[{"ingredient_id":%d,"weight":0}]}`, i.ID), fmt.Sprintf(`{"ingredients":[{"ingredient_id":%d,"weight":0.001}]}`, i.ID), fmt.Sprintf(`{"ingredients":[{"ingredient_id":%d,"weight":1},{"ingredient_id":%d,"weight":2}]}`, i.ID, i.ID)} {
 		request("PATCH", dp, body, 400, true)
 	}
@@ -428,8 +430,8 @@ func TestCatalogAdminIntegration(t *testing.T) {
 	request("PUT", dp+"/archive", `{"enabled":true}`, 204, true)
 	listContainsDish("archived", true)
 	listContainsDish("active", false)
-	checkCode(request("DELETE", ip, "", 500, true), "internal_error")
-	checkCode(request("DELETE", pathID("categories", category.ID), "", 500, true), "internal_error")
+	checkCode(request("DELETE", ip, "", 409, true), "ingredient_in_use")
+	checkCode(request("DELETE", pathID("categories", category.ID), "", 409, true), "category_in_use")
 	request("PATCH", dp, `{"ingredients":[]}`, 200, true)
 	request("DELETE", ip, "", 204, true)
 	request("DELETE", pathID("ingredients", j.ID), "", 204, true)
@@ -471,13 +473,20 @@ func TestCatalogAdminIntegration(t *testing.T) {
 		t.Fatalf("photo metadata was not deleted: exists=%v err=%v", individualPhotoExists, err)
 	}
 
+	var viewsBefore, viewsAfter int
+	if err := db.GetContext(ctx, &viewsBefore, `SELECT count(*) FROM dish_views WHERE dish_id=$1`, dishResult.ID); err != nil || viewsBefore == 0 {
+		t.Fatalf("missing dish view history: count=%d err=%v", viewsBefore, err)
+	}
 	request("DELETE", dp, "", 204, true)
 	checkCode(request("GET", dp, "", 404, true), "not_found")
 	var relatedRowsExist bool
 	if err := db.GetContext(ctx, &relatedRowsExist, `SELECT EXISTS(SELECT 1 FROM dish_photos WHERE id=$1)
-      OR EXISTS(SELECT 1 FROM dish_views WHERE dish_id=$2)
-      OR EXISTS(SELECT 1 FROM dish_nutrition WHERE dish_id=$2)`, dishPhotoID, dishResult.ID); err != nil || relatedRowsExist {
+	  OR EXISTS(SELECT 1 FROM dish_ingredients WHERE dish_id=$2)
+	  OR EXISTS(SELECT 1 FROM dish_nutrition WHERE dish_id=$2)`, dishPhotoID, dishResult.ID); err != nil || relatedRowsExist {
 		t.Fatalf("related dish rows were not deleted: exists=%v err=%v", relatedRowsExist, err)
+	}
+	if err := db.GetContext(ctx, &viewsAfter, `SELECT count(*) FROM dish_views WHERE dish_id=$1`, dishResult.ID); err != nil || viewsAfter != viewsBefore {
+		t.Fatalf("dish view history changed: before=%d after=%d err=%v", viewsBefore, viewsAfter, err)
 	}
 	if !slices.Equal(photoStorage.deleted, []string{firstPhotoKey, secondPhotoKey}) {
 		t.Fatalf("deleted storage keys = %v, want both photo keys once", photoStorage.deleted)

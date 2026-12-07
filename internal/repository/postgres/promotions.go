@@ -69,7 +69,7 @@ func (r *PostgresRepository) SavePromotion(ctx context.Context, id int64, in ent
 		return err
 	})
 	if err != nil {
-		return entity.Promotion{}, fmt.Errorf("postgres.SavePromotion.write: %w", err)
+		return entity.Promotion{}, fmt.Errorf("postgres.SavePromotion.write: %w", writeError(err, errs.ErrInvalid))
 	}
 	return item, nil
 }
@@ -78,7 +78,7 @@ func (r *PostgresRepository) DeletePromotion(ctx context.Context, id int64) erro
 	return r.catalogWrite(ctx, func(tx *sqlx.Tx) error {
 		var deleted int64
 		if err := tx.GetContext(ctx, &deleted, `DELETE FROM promotions WHERE id=$1 RETURNING id`, id); err != nil {
-			return fmt.Errorf("postgres.DeletePromotion.delete: %w", notFound(err))
+			return fmt.Errorf("postgres.DeletePromotion.delete: %w", writeError(notFound(err), errs.ErrConflict))
 		}
 		return nil
 	})

@@ -8,6 +8,11 @@ CREATE TABLE IF NOT EXISTS dish_nutrition_manual (
     fat numeric(10,2) NOT NULL CHECK (fat >= 0),
     carbohydrates numeric(10,2) NOT NULL CHECK (carbohydrates >= 0)
 );
+INSERT INTO dish_nutrition_manual (dish_id, calories, protein, fat, carbohydrates)
+SELECT dish_id, calories, protein, fat, carbohydrates
+FROM dish_nutrition
+WHERE calories IS NOT NULL;
+
 ALTER TABLE dish_nutrition DROP CONSTRAINT IF EXISTS dish_nutrition_values_check;
 ALTER TABLE dish_nutrition DROP COLUMN IF EXISTS calories, DROP COLUMN IF EXISTS protein,
     DROP COLUMN IF EXISTS fat, DROP COLUMN IF EXISTS carbohydrates;

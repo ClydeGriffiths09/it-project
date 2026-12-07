@@ -23,9 +23,10 @@ func (r *restaurantTestRepository) SaveRestaurant(_ context.Context, in entity.R
 }
 
 func TestSaveRestaurant(t *testing.T) {
+	text := func(value string) *string { return &value }
 	valid := func() entity.RestaurantInput {
 		return entity.RestaurantInput{
-			Name: " Restaurant ", Address: " Address ",
+			Name: text(" Restaurant "), Address: text(" Address "),
 			Contacts:    []entity.ContactInput{{Type: " phone ", Value: " 123 "}},
 			WorkingTime: []entity.WorkingHours{{DayOfWeek: 1, OpenTime: "09:00", CloseTime: "24:00"}},
 		}
@@ -34,11 +35,9 @@ func TestSaveRestaurant(t *testing.T) {
 		name   string
 		change func(*entity.RestaurantInput)
 	}{
-		{"blank name", func(in *entity.RestaurantInput) { in.Name = " " }},
-		{"blank address", func(in *entity.RestaurantInput) { in.Address = "" }},
-		{"null contacts", func(in *entity.RestaurantInput) { in.Contacts = nil }},
-		{"null schedule", func(in *entity.RestaurantInput) { in.WorkingTime = nil }},
-		{"null byte", func(in *entity.RestaurantInput) { in.Description = "x\x00" }},
+		{"blank name", func(in *entity.RestaurantInput) { in.Name = text(" ") }},
+		{"blank address", func(in *entity.RestaurantInput) { in.Address = text("") }},
+		{"null byte", func(in *entity.RestaurantInput) { in.Description = text("x\x00") }},
 		{"blank contact type", func(in *entity.RestaurantInput) { in.Contacts[0].Type = " " }},
 		{"blank contact value", func(in *entity.RestaurantInput) { in.Contacts[0].Value = "" }},
 		{"invalid weekday", func(in *entity.RestaurantInput) { in.WorkingTime[0].DayOfWeek = 8 }},
@@ -62,7 +61,7 @@ func TestSaveRestaurant(t *testing.T) {
 		repo := &restaurantTestRepository{}
 		id, created, err := New(repo).SaveRestaurant(context.Background(), valid())
 		in := repo.input
-		if err != nil || id != 1 || !created || repo.calls != 1 || in.Name != "Restaurant" || in.Address != "Address" ||
+		if err != nil || id != 1 || !created || repo.calls != 1 || *in.Name != "Restaurant" || *in.Address != "Address" ||
 			in.Contacts[0] != (entity.ContactInput{Type: "phone", Value: "123"}) ||
 			in.WorkingTime[0] != (entity.WorkingHours{DayOfWeek: 1, OpenTime: "09:00:00", CloseTime: "24:00:00"}) {
 			t.Fatalf("unexpected save: id=%d created=%v error=%v input=%+v", id, created, err, in)

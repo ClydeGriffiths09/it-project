@@ -69,7 +69,7 @@ func (r *PostgresRepository) CreateIngredient(ctx context.Context, in entity.Ing
 		return loadIngredientAllergens(ctx, tx, items)
 	})
 	if err != nil {
-		return entity.Ingredient{}, fmt.Errorf("postgres.CreateIngredient.write: %w", err)
+		return entity.Ingredient{}, fmt.Errorf("postgres.CreateIngredient.write: %w", writeError(err, errs.ErrInvalid))
 	}
 	return items[0], nil
 }
@@ -103,7 +103,7 @@ func (r *PostgresRepository) UpdateIngredient(ctx context.Context, id int64, in 
 		return loadIngredientAllergens(ctx, tx, items)
 	})
 	if err != nil {
-		return entity.Ingredient{}, fmt.Errorf("postgres.UpdateIngredient.write: %w", err)
+		return entity.Ingredient{}, fmt.Errorf("postgres.UpdateIngredient.write: %w", writeError(err, errs.ErrInvalid))
 	}
 	return items[0], nil
 }
@@ -113,7 +113,7 @@ func (r *PostgresRepository) DeleteIngredient(ctx context.Context, id int64) err
 		return tx.QueryRowxContext(ctx, `DELETE FROM ingredients WHERE id = $1 RETURNING id`, id).Scan(&id)
 	})
 	if err != nil {
-		return fmt.Errorf("postgres.DeleteIngredient.delete: %w", notFound(err))
+		return fmt.Errorf("postgres.DeleteIngredient.delete: %w", writeError(notFound(err), errs.ErrIngredientInUse))
 	}
 	return nil
 }
